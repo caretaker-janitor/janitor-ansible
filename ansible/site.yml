@@ -18,4 +18,6 @@
 
   roles:
     - base
+    # Clones the source. roles/postgres loads schema/*.sql from it.
     - janitor_source
+    - postgres
