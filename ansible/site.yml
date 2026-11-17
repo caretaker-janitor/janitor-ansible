@@ -18,3 +18,4 @@
 
   roles:
     - base
+    - janitor_source
