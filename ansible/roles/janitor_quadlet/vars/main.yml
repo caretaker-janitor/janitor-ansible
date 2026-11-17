@@ -1,7 +1,8 @@
 ---
 # create-sbuild-chroot-unshare.py's mmdebstrap call, written to a .partial name and moved into place.
 # Each extra apt source file is one more mirror, which mmdebstrap also
-# writes into the chroot's sources.list.d.
+# writes into the chroot's sources.list.d. The apt cache settings stay in
+# the chroot, so the builds use the cache too.
 janitor_quadlet_sbuild_chroot_build: >-
   mmdebstrap --variant=buildd {{ janitor_distribution }}
   /root/.cache/sbuild/{{ janitor_sbuild_chroot }}.partial.tar.xz
@@ -9,6 +10,7 @@ janitor_quadlet_sbuild_chroot_build: >-
   {% for source in janitor_sbuild_extra_sources %}/etc/janitor/sbuild-apt/janitor-{{ source.name }}.sources {% endfor %}
   --mode=unshare --arch=amd64
   --components={{ janitor_distribution_components.split() | join(',') }}
+  {% if enable_apt_cacher_ng | bool %}--aptopt=/etc/janitor/sbuild-apt/proxy.conf {% endif %}
   {% if janitor_sbuild_chroot_extra_packages | length > 0 %}--include={{ janitor_sbuild_chroot_extra_packages | join(',') }}{% endif %} &&
   mv /root/.cache/sbuild/{{ janitor_sbuild_chroot }}.partial.tar.xz
   /root/.cache/sbuild/{{ janitor_sbuild_chroot }}.tar.xz
@@ -17,7 +19,7 @@ janitor_quadlet_sbuild_chroot_build: >-
 janitor_quadlet_sbuild_apt_dir: "{{ janitor_home }}/sbuild-apt"
 janitor_quadlet_sbuild_apt_files: >-
   {{ janitor_sbuild_extra_sources | map(attribute='name') | map('regex_replace', '^', 'janitor-')
-     | map('regex_replace', '$', '.sources') | list }}
+     | map('regex_replace', '$', '.sources') | list + (['proxy.conf'] if enable_apt_cacher_ng | bool else []) }}
 # The build images are made in a container of their own from the worker
 # image, with the worker's capabilities and mounts, so a restart of the
 # worker does not kill a remake half-way. --replace removes one left over.

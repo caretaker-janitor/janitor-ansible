@@ -18,6 +18,15 @@
     label: "{{ source.name }}"
   register: janitor_quadlet_sbuild_sources
 
+- name: Write the apt cache settings of the sbuild chroot
+  ansible.builtin.template:
+    src: janitor-apt-proxy.conf.j2
+    dest: "{{ janitor_quadlet_sbuild_apt_dir }}/proxy.conf"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  register: janitor_quadlet_sbuild_proxy
+  when: enable_apt_cacher_ng | bool
+
 - name: Find the extra apt source files
   ansible.builtin.find:
     paths: "{{ janitor_quadlet_sbuild_apt_dir }}"

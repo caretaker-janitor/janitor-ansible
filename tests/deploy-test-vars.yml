@@ -14,3 +14,5 @@ enable_garage: true
 janitor_logs_location: s3://janitor-logs
 # Spans to Jaeger over OTLP.
 enable_tracing: true
+# The sbuild chroot and the builds through apt-cacher-ng.
+enable_apt_cacher_ng: true

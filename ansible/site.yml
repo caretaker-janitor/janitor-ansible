@@ -91,6 +91,20 @@
         quiet: true
       when: enable_garage | bool
 
+    - name: Check the apt cache settings
+      ansible.builtin.assert:
+        that:
+          - apt_cacher_ng_clients | select('equalto', '') | list | length == 0
+          - apt_cacher_ng_clients | select('match', '^(127[.]|::1$|localhost$)') | list | length == 0
+          - (apt_cacher_ng_direct_hosts + apt_cacher_ng_pass_through_hosts) | select('search', '[^A-Za-z0-9.-]') | list | length == 0
+        fail_msg: >-
+          apt_cacher_ng_clients needs a name or address for each entry, and
+          not a loopback one (each worker-only host's janitor_worker_address
+          by default). apt_cacher_ng_direct_hosts and
+          apt_cacher_ng_pass_through_hosts take host names or IPv4 addresses.
+        quiet: true
+      when: enable_apt_cacher_ng | bool
+
     - name: Check Gitea has a host name of its own
       ansible.builtin.assert:
         that:
@@ -131,6 +145,8 @@
       when: enable_garage | bool
     - role: jaeger
       when: enable_tracing | bool
+    - role: apt_cacher_ng
+      when: enable_apt_cacher_ng | bool
     - janitor_config
     - role: auto_upload_target
       when: enable_auto_upload | bool and enable_auto_upload_target | bool

@@ -182,6 +182,7 @@
   when:
     - "'worker' in janitor_services"
     - janitor_quadlet_sbuild_sources is changed or janitor_quadlet_sbuild_apt_removed is changed or janitor_quadlet_chroot_settings is changed
+      or janitor_quadlet_sbuild_proxy is changed
 
 # sbuild's unshare-mode tarball (janitor_quadlet_sbuild_chroot_build).
 - name: Check whether the sbuild chroot tarball exists
