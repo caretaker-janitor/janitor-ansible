@@ -23,3 +23,4 @@
     - postgres
     - redis
     - caddy
+    - archive_signing_key
