@@ -20,3 +20,6 @@ janitor_worker_extra_packages: [lintian-brush]
 
 # ognibuild's dependency server on control, for generic builds.
 enable_ognibuild_dep: true
+
+# A generic campaign, built with ognibuild on the worker.
+enable_generic_campaign: true
