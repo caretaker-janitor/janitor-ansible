@@ -81,6 +81,16 @@
         quiet: true
       when: enable_auto_upload | bool
 
+    - name: Check Garage holds the logs
+      ansible.builtin.assert:
+        that:
+          - janitor_logs_location is match('s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9](/|$)')
+        fail_msg: >-
+          enable_garage needs janitor_logs_location to be s3://BUCKET or
+          s3://BUCKET/PREFIX, the bucket Garage makes.
+        quiet: true
+      when: enable_garage | bool
+
     - name: Check Gitea has a host name of its own
       ansible.builtin.assert:
         that:
@@ -117,6 +127,8 @@
     - archive_signing_key
     - role: gitea
       when: enable_gitea | bool
+    - role: garage
+      when: enable_garage | bool
     - janitor_config
     - role: auto_upload_target
       when: enable_auto_upload | bool and enable_auto_upload_target | bool

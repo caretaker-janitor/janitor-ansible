@@ -44,6 +44,18 @@
 # A worker host without control trusts whatever certificate the control
 # host's HTTPS port shows when the playbook runs (caddy_self_signed, test
 # hosts only). The control host trusts its own in roles/caddy.
+- name: Deploy the S3 key of the services that read or write the logs
+  ansible.builtin.template:
+    src: s3.env.j2
+    dest: "{{ janitor_home }}/s3.env"
+    owner: "{{ ansible_user }}"
+    mode: "0600"
+  register: janitor_config_s3_env
+  no_log: true
+  when:
+    - "'control' in group_names"
+    - janitor_s3_key_wanted | bool
+
 - name: Wait for the control host's HTTPS port
   # Brought up together, a worker gets here long before control's Caddy.
   ansible.builtin.wait_for:

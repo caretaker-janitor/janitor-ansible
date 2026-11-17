@@ -243,6 +243,30 @@ auto_upload_incoming: "{{ janitor_home }}/data/upload-incoming"
 enable_ognibuild_dep: false
 ognibuild_dep_clients: [private_ranges]
 
+# Where the runner, site and cupboard keep the build logs: a path inside
+# the containers, or an S3 bucket as s3://BUCKET or s3://BUCKET/PREFIX,
+# with janitor_s3_endpoint_url set for a server other than AWS. They sign
+# S3 requests with this key when it is set. Artifacts stay in a local
+# directory.
+janitor_logs_location: /mnt/janitor/data/logs
+janitor_s3_endpoint_url: ""
+janitor_s3_access_key_id: ""
+janitor_s3_secret_access_key: ""
+janitor_s3_region: us-east-1
+janitor_s3_key_wanted: "{{ enable_garage | bool or janitor_s3_access_key_id | length > 0 }}"
+
+# Optional, for trying S3 log storage: Garage, an S3 server, on the
+# control host (janitor_listen_address only). It makes the bucket that
+# janitor_logs_location names and a key, which the runner, site and
+# cupboard then use.
+enable_garage: false
+garage_image: docker.io/dxflrs/garage:v2.4.1
+garage_home: "/home/{{ ansible_user }}/garage"
+garage_s3_port: 3900
+garage_rpc_port: 3901
+garage_admin_port: 3903
+garage_capacity: 10G
+
 # Extra /etc/hosts entries ({name: address}) on every host, for example a
 # test host's own names.
 janitor_extra_hosts: {}

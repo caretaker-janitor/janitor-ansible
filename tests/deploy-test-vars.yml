@@ -9,3 +9,6 @@ janitor_sbuild_build_environment:
 janitor_sbuild_chroot_extra_packages: [adduser]
 # Any PEM file on the controller does: a CA every Debian host has.
 janitor_worker_extra_ca_certificates: [/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt]
+# The build logs in Garage's S3 bucket janitor-logs.
+enable_garage: true
+janitor_logs_location: s3://janitor-logs

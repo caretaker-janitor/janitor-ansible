@@ -1,0 +1,4 @@
+---
+# The bucket for Janitor's build logs: the one janitor_logs_location names
+# (s3://BUCKET or s3://BUCKET/PREFIX).
+garage_bucket: "{{ janitor_logs_location | urlsplit('hostname') }}"
