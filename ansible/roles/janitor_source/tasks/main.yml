@@ -42,7 +42,7 @@
   register: janitor_source_image_exists
   changed_when: false
   failed_when: janitor_source_image_exists.rc not in [0, 1]
-  loop: "{{ janitor_services }}"
+  loop: "{{ janitor_images }}"
   when: not use_prebuilt_images
 
 - name: Export the checkout's tracked files as the image build context
@@ -114,7 +114,7 @@
     executable: /bin/bash
   register: janitor_source_image_pull
   changed_when: "'IMAGE_UPDATED' in janitor_source_image_pull.stdout"
-  loop: "{{ janitor_services }}"
+  loop: "{{ janitor_images }}"
   when: use_prebuilt_images
 
 - name: Check every image this host needs is present
@@ -122,7 +122,7 @@
   become_user: "{{ ansible_user }}"
   ansible.builtin.command: podman image exists ghcr.io/jelmer/janitor/{{ item }}:latest
   changed_when: false
-  loop: "{{ janitor_services }}"
+  loop: "{{ janitor_images }}"
 
 - name: Create the derived worker image's directory
   ansible.builtin.file:

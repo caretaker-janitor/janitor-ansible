@@ -1,0 +1,3 @@
+---
+# The deploy user's systemd runtime directory, where the socket is.
+mail_filter_runtime_dir: "/run/user/{{ ansible_facts.getent_passwd[ansible_user][1] }}"

@@ -13,3 +13,6 @@ gitea_secrets: {secret_key: render-only, internal_token: render-only, jwt_secret
 gitea_bot_token: render-only
 # Only used with enable_apt_cacher_ng (a task var of roles/apt_cacher_ng).
 apt_cacher_ng_addresses: [192.0.2.20, "2001:db8::20"]
+# Only used with enable_mail_filter and enable_mta (the role var and the MTA domains).
+mail_filter_runtime_dir: /run/user/1000
+mta_domains: [mail.example.org]

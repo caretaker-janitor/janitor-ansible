@@ -132,6 +132,8 @@ janitor_services: >-
       + (['ognibuild_dep'] if enable_ognibuild_dep | bool else [])
       if 'control' in group_names else [])
      + (['worker'] if 'worker' in group_names else []) }}
+# The images this host needs: its services', and the mail filter's.
+janitor_images: "{{ janitor_services + (['mail_filter'] if enable_mail_filter | bool and 'control' in group_names else []) }}"
 # Services that use Breezy each get their own config dir under here.
 janitor_breezy_dir: "/home/{{ ansible_user }}/.config/janitor-breezy"
 janitor_breezy_services: "{{ janitor_services | intersect(['runner', 'publish', 'worker']) }}"
@@ -305,6 +307,37 @@ apt_cacher_ng_direct_hosts:
   - "{{ janitor_apt_archive_url | urlsplit('hostname') }}"
 # https hosts apt reaches through the cache (CONNECT, not cached).
 apt_cacher_ng_pass_through_hosts: []
+
+# Optional: janitor-mail-filter reads a forge's notification mail on
+# stdin and has publish refresh that proposal's status at once.
+# roles/mail_filter installs mail_filter_command for an MTA to pipe mail
+# into as the deploy user. It hands the mail to the user's systemd.
+enable_mail_filter: false
+mail_filter_command: /usr/local/bin/janitor-mail-filter
+# publish's own /refresh-status route.
+mail_filter_refresh_url: "http://{{ janitor_listen_address }}:9912/refresh-status"
+# The filter parses untrusted mail: its container has only a loopback
+# interface, on which pasta forwards the refresh URL's port to this host
+# (set e.g. "host" for a refresh URL elsewhere). It runs read-only as
+# nobody with no capabilities, and is killed after mail_filter_timeout
+# seconds.
+mail_filter_network: >-
+  pasta:--splice-only,-T,{{ mail_filter_refresh_url | urlsplit('port')
+  or (443 if mail_filter_refresh_url | urlsplit('scheme') == 'https' else 80) }}
+mail_filter_memory: 128m
+mail_filter_timeout: 60
+mail_filter_max_instances: 8
+# Optional, for trying the mail filter: Postfix on the control host
+# (roles/mta), which takes mail only from this host for mta_domains,
+# delivers it locally and sends nothing out. Mail for
+# mta_mail_filter_recipients (local parts) goes into mail_filter_command,
+# the rest to the deploy user's mailbox. With Gitea, Gitea sends its
+# notification mail to it.
+enable_mta: false
+mta_domains: []
+mta_mail_filter_recipients: []
+# Cap on the deploy user's mailbox (bytes), which takes all other mail.
+mta_mailbox_size_limit: 268435456
 
 # Extra /etc/hosts entries ({name: address}) on every host, for example a
 # test host's own names.
