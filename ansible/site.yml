@@ -24,3 +24,4 @@
     - redis
     - caddy
     - archive_signing_key
+    - janitor_config
