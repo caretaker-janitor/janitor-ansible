@@ -15,3 +15,6 @@
           that serves /.well-known/openid-configuration (GitHub does not).
         quiet: true
       when: (oauth_client_id | default('') | string | length) > 0
+
+  roles:
+    - base
