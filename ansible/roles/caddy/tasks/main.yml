@@ -17,7 +17,8 @@
   when: caddy_self_signed and caddy_san_file.stat.exists
 
 - name: Generate a self-signed certificate for a host without a real domain
-  # Only for test hosts (caddy_self_signed). The worker trusts it.
+  # Only for test hosts (caddy_self_signed). The worker trusts it, and with
+  # Gitea it also names gitea_domain.
   # TLS clients match the name against subjectAltName, not the CN.
   ansible.builtin.shell: >
     openssl req -x509 -newkey rsa:2048 -nodes -days 3650
@@ -31,7 +32,9 @@
     - caddy_self_signed
     - not caddy_san_file.stat.exists or caddy_san.content | b64decode | trim != caddy_cert_sans | join(',')
   vars:
-    caddy_cert_sans: "{{ [('IP:' if janitor_domain is match('^[0-9.]+$') else 'DNS:') + janitor_domain] }}"
+    caddy_cert_sans: >-
+      {{ [('IP:' if janitor_domain is match('^[0-9.]+$') else 'DNS:') + janitor_domain]
+         + (['DNS:' + gitea_domain] if enable_gitea | bool else []) }}
   changed_when: true
   notify: Restart caddy
 

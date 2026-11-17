@@ -72,12 +72,16 @@ apt_repository {
     campaign: "lintian-fixes"
   }
 }
-{% if oauth_client_id | default('') | string | length > 0 %}
+{# With gitea_site_login, roles/gitea sets gitea_site_oauth. #}
+{% set oauth = gitea_site_oauth | default({'client_id': oauth_client_id | default(''),
+                                           'client_secret': oauth_client_secret | default(''),
+                                           'base_url': oauth_base_url | default('')}) %}
+{% if oauth.client_id | string | length > 0 %}
 
 oauth2_provider {
-  client_id: {{ oauth_client_id | to_json(ensure_ascii=False) }}
-  client_secret: {{ oauth_client_secret | to_json(ensure_ascii=False) }}
-  base_url: {{ oauth_base_url | to_json(ensure_ascii=False) }}
+  client_id: {{ oauth.client_id | to_json(ensure_ascii=False) }}
+  client_secret: {{ oauth.client_secret | to_json(ensure_ascii=False) }}
+  base_url: {{ oauth.base_url | to_json(ensure_ascii=False) }}
 {% if oauth_qa_reviewer_group is defined %}
   qa_reviewer_group: {{ oauth_qa_reviewer_group | to_json(ensure_ascii=False) }}
 {% endif %}

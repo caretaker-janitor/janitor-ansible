@@ -31,3 +31,9 @@ janitor_worker_memory_max: 8G
 janitor_sbuild_chroot_extra_packages: [adduser]
 janitor_sbuild_build_environment:
   DEB_BUILD_OPTIONS: parallel=4
+enable_gitea: true
+gitea_domain: gitea.example.org
+gitea_test_repos:
+  - {name: sl, clone_url: "https://salsa.debian.org/debian/sl.git"}
+gitea_repo_health_check_timeout: 15m
+janitor_extra_hosts: {gitea.example.org: 192.0.2.10}

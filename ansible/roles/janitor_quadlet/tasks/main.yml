@@ -115,7 +115,7 @@
          + (janitor_services | difference(['worker']) if janitor_config_conf is changed else [])
          + (janitor_services | intersect(['runner']) if janitor_config_runner_conf is changed else [])
          + (['worker'] if janitor_quadlet_worker_credentials is changed else [])
-         + (janitor_services | intersect(['runner', 'worker'])
+         + (janitor_services | intersect(['runner', 'worker'] + (['publish', 'site'] if enable_gitea | bool else []))
             if caddy_cert_trust | default({}) is changed or janitor_config_control_cert_trust is changed else []) }}
   loop: "{{ janitor_services }}"
 

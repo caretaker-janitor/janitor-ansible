@@ -52,6 +52,16 @@
 		reverse_proxy {{ janitor_listen_address }}:8090
 	}
 }
+{% if enable_gitea | bool %}
+
+{{ gitea_domain }} {
+{% if caddy_self_signed %}
+	tls /etc/caddy/janitor.crt /etc/caddy/janitor.key
+{% endif %}
+{{ security_headers(true) }}
+	reverse_proxy {{ janitor_listen_address }}:{{ gitea_http_port }}
+}
+{% endif %}
 
 # Plain HTTP serves only the apt repository (janitor_apt_archive_url) and
 # sends everything else, the worker's login included, to HTTPS.
@@ -66,6 +76,12 @@
 	handle @apt_pool {
 		reverse_proxy {{ janitor_listen_address }}:8090
 	}
+{% if enable_gitea | bool and caddy_self_signed %}
+	@gitea host {{ gitea_domain }}
+	handle @gitea {
+		redir https://{{ gitea_domain }}{uri} permanent
+	}
+{% endif %}
 	# The configured name, never the client's Host header.
 	handle {
 		redir https://{{ janitor_domain }}{uri} permanent

@@ -79,6 +79,21 @@
         quiet: true
       when: enable_auto_upload | bool
 
+    - name: Check Gitea has a host name of its own
+      ansible.builtin.assert:
+        that:
+          - gitea_domain is match('^[A-Za-z0-9.-]+$')
+          - gitea_domain != 'CHANGEME'
+          - gitea_domain != janitor_domain
+          - gitea_test_repos | length == 0 or gitea_test_org | length > 0
+          - gitea_test_org | length == 0 or gitea_test_users | length > 0
+        fail_msg: >-
+          enable_gitea needs gitea_domain, a host name other than janitor_domain
+          that reaches this host. gitea_test_repos need gitea_test_org, which
+          needs gitea_test_users.
+        quiet: true
+      when: enable_gitea | bool
+
     - name: Check monitoring has a Grafana admin password
       ansible.builtin.assert:
         that:
@@ -98,6 +113,8 @@
     - redis
     - caddy
     - archive_signing_key
+    - role: gitea
+      when: enable_gitea | bool
     - janitor_config
     - janitor_quadlet
     - role: monitoring

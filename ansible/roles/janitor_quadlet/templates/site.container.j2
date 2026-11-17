@@ -13,4 +13,8 @@ Exec=--host {{ janitor_listen_address }} --port 8080 --public-port 8090 --config
 Volume={{ janitor_home }}/janitor.conf:/mnt/janitor/janitor.conf:ro
 Volume={{ janitor_home }}/data/logs:/mnt/janitor/data/logs:ro
 Volume={{ janitor_home }}/data/artifacts:/mnt/janitor/data/artifacts:ro
+{% if enable_gitea | bool and caddy_self_signed %}
+# The host's CA bundle, for the login through Gitea's self-signed HTTPS.
+Volume=/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+{% endif %}
 {% include 'common.j2' %}
