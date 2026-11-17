@@ -231,6 +231,10 @@ auto_upload_gnupg_home: "{{ janitor_home }}/gnupg-auto-upload"
 auto_upload_dput_cf: "{{ janitor_home }}/dput.cf"
 # Only builds for these build distributions. Empty uploads them all.
 auto_upload_distributions: []
+# Optional, for trying auto_upload: a local incoming directory and a
+# test-only signing key made on the control host (roles/auto_upload_target).
+enable_auto_upload_target: false
+auto_upload_incoming: "{{ janitor_home }}/data/upload-incoming"
 
 # Optional: ognibuild's dependency server (image ognibuild_dep) on the
 # control host. It has no login. Caddy serves it under /ognibuild-dep/

@@ -37,3 +37,4 @@ gitea_test_repos:
   - {name: sl, clone_url: "https://salsa.debian.org/debian/sl.git"}
 gitea_repo_health_check_timeout: 15m
 janitor_extra_hosts: {gitea.example.org: 192.0.2.10}
+enable_auto_upload_target: true
