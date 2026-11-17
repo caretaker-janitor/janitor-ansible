@@ -25,3 +25,4 @@
     - caddy
     - archive_signing_key
     - janitor_config
+    - janitor_quadlet
