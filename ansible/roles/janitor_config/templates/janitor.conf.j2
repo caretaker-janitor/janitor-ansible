@@ -13,6 +13,10 @@ bzr_location: "http://{{ janitor_listen_address }}:9929/"
 {% endif %}
 committer: "Janitor Bot <noreply@{{ janitor_domain }}>"
 origin: "{{ janitor_github_org }}"
+{% if enable_tracing | bool %}
+# Every service sends its spans to Jaeger (roles/jaeger).
+otlp_endpoint: "http://{{ janitor_listen_address }}:{{ jaeger_otlp_port }}/v1/traces"
+{% endif %}
 
 distribution {
   name: "{{ janitor_distribution }}"

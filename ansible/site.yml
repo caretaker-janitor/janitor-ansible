@@ -129,6 +129,8 @@
       when: enable_gitea | bool
     - role: garage
       when: enable_garage | bool
+    - role: jaeger
+      when: enable_tracing | bool
     - janitor_config
     - role: auto_upload_target
       when: enable_auto_upload | bool and enable_auto_upload_target | bool

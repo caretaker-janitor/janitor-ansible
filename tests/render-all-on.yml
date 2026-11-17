@@ -40,3 +40,4 @@ janitor_extra_hosts: {gitea.example.org: 192.0.2.10}
 enable_auto_upload_target: true
 enable_garage: true
 janitor_logs_location: s3://janitor-logs
+enable_tracing: true

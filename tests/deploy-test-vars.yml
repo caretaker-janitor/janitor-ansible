@@ -12,3 +12,5 @@ janitor_worker_extra_ca_certificates: [/usr/share/ca-certificates/mozilla/ISRG_R
 # The build logs in Garage's S3 bucket janitor-logs.
 enable_garage: true
 janitor_logs_location: s3://janitor-logs
+# Spans to Jaeger over OTLP.
+enable_tracing: true

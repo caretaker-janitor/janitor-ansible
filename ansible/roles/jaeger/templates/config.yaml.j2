@@ -1,0 +1,56 @@
+# Managed by Ansible (roles/jaeger). Every port is on janitor_listen_address.
+service:
+  extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [jaeger_storage_exporter]
+  telemetry:
+    metrics:
+{% if enable_monitoring | bool %}
+      level: basic
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: "{{ janitor_listen_address }}"
+                port: {{ jaeger_metrics_port }}
+{% else %}
+      level: none
+{% endif %}
+    logs:
+      level: info
+
+extensions:
+  jaeger_storage:
+    backends:
+      memstore:
+        memory:
+          max_traces: {{ jaeger_max_traces }}
+  jaeger_query:
+    # Jaeger sends no spans of its own.
+    enable_tracing: false
+    storage:
+      traces: memstore
+    http:
+      endpoint: "{{ janitor_listen_address }}:{{ jaeger_ui_port | int }}"
+    grpc:
+      endpoint: "{{ janitor_listen_address }}:{{ jaeger_ui_port | int - 1 }}"
+  healthcheckv2:
+    use_v2: true
+    http:
+      endpoint: "{{ janitor_listen_address }}:{{ jaeger_health_port }}"
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: "{{ janitor_listen_address }}:{{ jaeger_otlp_port }}"
+
+processors:
+  batch: {}
+
+exporters:
+  jaeger_storage_exporter:
+    trace_storage: memstore

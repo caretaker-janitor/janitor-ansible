@@ -267,6 +267,21 @@ garage_rpc_port: 3901
 garage_admin_port: 3903
 garage_capacity: 10G
 
+# Optional, for trying Janitor's tracing: Jaeger on the control host
+# (janitor_listen_address only), keeping up to jaeger_max_traces traces in
+# memory. janitor.conf's otlp_endpoint then points at its OTLP receiver.
+enable_tracing: false
+jaeger_image: docker.io/jaegertracing/jaeger:2.22.0
+jaeger_home: "/home/{{ ansible_user }}/jaeger"
+jaeger_otlp_port: 4318
+# The UI and its HTTP API. Its gRPC API listens one port below.
+jaeger_ui_port: 16686
+jaeger_health_port: 13133
+jaeger_max_traces: 10000
+jaeger_memory: 512m
+# Jaeger's own metrics, with enable_monitoring.
+jaeger_metrics_port: 8888
+
 # Extra /etc/hosts entries ({name: address}) on every host, for example a
 # test host's own names.
 janitor_extra_hosts: {}
