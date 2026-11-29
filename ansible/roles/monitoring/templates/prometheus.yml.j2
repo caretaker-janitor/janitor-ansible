@@ -15,6 +15,38 @@ scrape_configs:
       - targets: ["{{ hostvars[host].janitor_worker_address }}:9821"]
         labels: {host: "{{ host }}"}
 {% endfor %}
+{% for name in monitoring_exporters %}
+  - job_name: {{ name }}
+{% if name == 'pushgateway' %}
+    # Keeps the job label the worker pushes with.
+    honor_labels: true
+{% endif %}
+    static_configs:
+      - targets: ["{{ janitor_listen_address }}:{{ monitoring_exporter_settings[name].port }}"]
+{% endfor %}
+{% if enable_blackbox_exporter | bool %}
+  # The blackbox exporter checks each health page, the workers' too.
+  - job_name: health
+    metrics_path: /probe
+    params:
+      module: [http_health]
+    static_configs:
+{% for job in janitor_services if job != 'worker' %}
+      - targets: ["{{ janitor_health_urls[job] }}"]
+        labels: {service: "{{ job }}"}
+{% endfor %}
+{% for host in groups['worker'] %}
+      - targets: ["http://{{ hostvars[host].janitor_worker_address }}:9821/health"]
+        labels: {service: worker, host: "{{ host }}"}
+{% endfor %}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: "{{ janitor_listen_address }}:{{ blackbox_exporter_port }}"
+{% endif %}
 {% if enable_garage | bool %}
   - job_name: garage
     static_configs:

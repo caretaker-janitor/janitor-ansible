@@ -1,0 +1,30 @@
+---
+# Debian's exporter packages and the Pushgateway, each on the listen
+# address through ARGS in its /etc/default file.
+monitoring_exporter_settings:
+  postgres:
+    package: prometheus-postgres-exporter
+    port: "{{ postgres_exporter_port }}"
+    args: --web.listen-address={{ janitor_listen_address }}:{{ postgres_exporter_port }}
+  redis:
+    package: prometheus-redis-exporter
+    port: "{{ redis_exporter_port }}"
+    args: -web.listen-address {{ janitor_listen_address }}:{{ redis_exporter_port }} -redis.addr redis://{{ janitor_listen_address }}:6379
+  postfix:
+    package: prometheus-postfix-exporter
+    port: "{{ postfix_exporter_port }}"
+    args: --web.listen-address={{ janitor_listen_address }}:{{ postfix_exporter_port }}
+  blackbox:
+    package: prometheus-blackbox-exporter
+    port: "{{ blackbox_exporter_port }}"
+    args: --config.file=/etc/prometheus/janitor-blackbox.yml --web.listen-address={{ janitor_listen_address }}:{{ blackbox_exporter_port }}
+  pushgateway:
+    package: prometheus-pushgateway
+    port: "{{ pushgateway_port }}"
+    args: --web.listen-address={{ janitor_listen_address }}:{{ pushgateway_port }}
+monitoring_exporters: >-
+  {{ (['postgres'] if enable_postgres_exporter | bool else [])
+     + (['redis'] if enable_redis_exporter | bool else [])
+     + (['postfix'] if enable_postfix_exporter | bool and enable_mta | bool else [])
+     + (['blackbox'] if enable_blackbox_exporter | bool else [])
+     + (['pushgateway'] if enable_pushgateway | bool else []) }}

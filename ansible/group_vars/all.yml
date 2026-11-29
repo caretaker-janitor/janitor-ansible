@@ -116,6 +116,26 @@ prometheus_job_names:
 # they are: for services beside Janitor that this playbook does not run.
 # Each needs a job_name of its own.
 prometheus_extra_scrape_configs: []
+# Exporters from Debian's packages on the control host, with
+# enable_monitoring, each on the listen address.
+enable_postgres_exporter: true
+postgres_exporter_port: 9187
+enable_redis_exporter: true
+redis_exporter_port: 9121
+# With enable_mta. Pulls in rsyslog, which the role limits to
+# /var/log/mail.log, all the exporter reads.
+enable_postfix_exporter: true
+postfix_exporter_port: 9154
+# Checks every health page over HTTP, the workers' too.
+enable_blackbox_exporter: true
+blackbox_exporter_port: 9115
+# A Pushgateway on the control host. A worker on a [control] host then
+# pushes its metrics to it after each run (janitor-worker --prometheus).
+enable_pushgateway: false
+pushgateway_port: 9091
+janitor_worker_pushgateway_url: >-
+  {{ 'http://%s:%s/' % (janitor_listen_address, pushgateway_port)
+     if enable_monitoring | bool and enable_pushgateway | bool and 'control' in group_names else '' }}
 grafana_image: docker.io/grafana/grafana:13.2.4
 grafana_home: "/home/{{ ansible_user }}/grafana"
 grafana_port: 3300

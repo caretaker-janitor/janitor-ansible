@@ -16,3 +16,5 @@ janitor_logs_location: s3://janitor-logs
 enable_tracing: true
 # The sbuild chroot and the builds through apt-cacher-ng.
 enable_apt_cacher_ng: true
+# The worker pushes its metrics to a Pushgateway after each run.
+enable_pushgateway: true

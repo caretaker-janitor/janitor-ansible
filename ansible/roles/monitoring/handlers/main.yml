@@ -20,3 +20,8 @@
     scope: user
     daemon_reload: true
     state: restarted
+
+- name: Restart the syslog daemon
+  ansible.builtin.systemd:
+    name: syslog.service
+    state: restarted

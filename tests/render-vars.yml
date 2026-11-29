@@ -16,3 +16,5 @@ apt_cacher_ng_addresses: [192.0.2.20, "2001:db8::20"]
 # Only used with enable_mail_filter and enable_mta (the role var and the MTA domains).
 mail_filter_runtime_dir: /run/user/1000
 mta_domains: [mail.example.org]
+# Only used with enable_monitoring (the loop var of roles/monitoring/tasks/exporters.yml).
+monitoring_exporter: postgres

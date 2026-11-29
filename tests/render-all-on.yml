@@ -50,3 +50,4 @@ prometheus_extra_scrape_configs:
   - job_name: node
     static_configs:
       - targets: ["192.0.2.20:9100"]
+enable_pushgateway: true

@@ -12,6 +12,9 @@
     - "{{ grafana_home }}/provisioning/dashboards"
     - "{{ grafana_home }}/dashboards"
 
+- name: Install and start the exporters and the Pushgateway that are turned on
+  ansible.builtin.import_tasks: exporters.yml
+
 - name: Deploy Prometheus's scrape configuration
   ansible.builtin.template:
     src: prometheus.yml.j2
