@@ -64,15 +64,26 @@
       loop: "{{ render_templates.files | map(attribute='path') | map('relpath', render_roles) | map('dirname') | unique | list }}"
 
     - name: Render each template
-      # common.j2 is only included by the units.
+      # common.j2 is only included by the units, and dashboard.json.j2 is
+      # rendered with each dashboard spec below.
       ansible.builtin.template:
         src: "{{ item }}"
         dest: "{{ render_out }}/{{ item | relpath(render_roles) | regex_replace('[.]j2$', '') }}"
         mode: "0644"
-      loop: "{{ render_templates.files | map(attribute='path') | reject('search', '/common[.]j2$') | sort }}"
+      loop: >-
+        {{ render_templates.files | map(attribute='path') | reject('search', '/(common|dashboard[.]json)[.]j2$') | sort }}
       vars:
         breezy_service: runner
         source: "{{ render_source }}"
+
+    - name: Render each Grafana dashboard spec into its JSON
+      ansible.builtin.template:
+        src: "{{ render_roles }}/monitoring/templates/dashboard.json.j2"
+        dest: "{{ render_out }}/monitoring/templates/dashboard-{{ item | basename | regex_replace('[.]yml$', '') }}.json"
+        mode: "0644"
+      vars:
+        dashboard_spec: "{{ lookup('ansible.builtin.file', item) | from_yaml }}"
+      loop: "{{ query('ansible.builtin.fileglob', render_roles ~ '/monitoring/files/dashboards/*.yml') | sort }}"
 
     - name: Render the runner's janitor.conf
       ansible.builtin.template:

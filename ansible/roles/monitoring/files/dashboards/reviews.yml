@@ -1,0 +1,292 @@
+---
+# Rendered by templates/dashboard.json.j2.
+title: 'Janitor: reviews'
+uid: janitor-reviews
+description: The runs that wait for review, and the reviews stored in the database, with the verdict of each reviewer
+  on each run they reviewed, by reviewer, by campaign and by day.
+tags:
+  - janitor
+  - core
+  - publishing
+  - control
+  - site
+variables:
+  - name: campaign
+    label: Campaign
+    type: query
+    datasource:
+      type: grafana-postgresql-datasource
+      uid: postgres
+    query: 'SELECT campaign AS name FROM candidate UNION SELECT campaign FROM queue UNION SELECT campaign FROM change_set
+      UNION SELECT
+
+      campaign FROM run WHERE start_time > (now() AT TIME ZONE ''UTC'') - interval ''30 days'' UNION SELECT ''(no
+      campaign yet)'' WHERE
+
+      NOT EXISTS (SELECT FROM candidate) AND NOT EXISTS (SELECT FROM queue) AND NOT EXISTS (SELECT FROM run) AND
+      NOT EXISTS
+
+      (SELECT FROM change_set) ORDER BY 1'
+    definition: SELECT campaign AS name FROM candidate UNION SELECT campaign FROM queue UNION SELECT campaign FROM
+      change_set UNION SELECT campaign FROM run WHERE start_time > (now() AT TIME ZONE 'UTC') - interval '30 days'
+      UNION SELECT '(no campaign yet)' WHERE NOT EXISTS (SELECT FROM candidate) AND NOT EXISTS (SELECT FROM queue)
+      AND NOT EXISTS (SELECT FROM run) AND NOT EXISTS (SELECT FROM change_set) ORDER BY 1
+    multi: true
+    includeAll: true
+    refresh: 1
+    sort: 1
+    current:
+      selected: true
+      text:
+        - All
+      value:
+        - $__all
+panels:
+  - title: What waits for review?
+    type: row
+  - title: Runs waiting for review
+    type: stat
+    width: 6
+    description: 'Successful runs of the selected campaigns with branches to push or propose that are not approved
+      yet: publish acts only on approved runs.'
+    targets:
+      - sql: 'SELECT count(*) AS runs FROM publish_ready pr
+
+          WHERE campaign IN (${campaign:singlequote}) AND publish_status IN (''unknown'', ''needs-manual-review'')
+          AND change_set_state
+
+          IN (''ready'', ''publishing'') AND EXISTS (SELECT FROM unnest(unpublished_branches) b WHERE b.mode IN
+          (''propose'',
+
+          ''attempt-push'', ''push-derived'', ''push'')) AND NOT EXISTS (SELECT FROM publish p WHERE p.revision
+          = pr.revision AND
+
+          p.result_code = ''success'')'
+        format: table
+    options:
+      colorMode: value
+      graphMode: none
+      textMode: value
+    defaults:
+      color:
+        mode: fixed
+        fixedColor: blue
+  - title: Oldest waiting for review
+    type: stat
+    width: 6
+    unit: s
+    description: How long the oldest of those runs has waited since it finished. Yellow after a day, red after a
+      week.
+    targets:
+      - sql: 'SELECT coalesce(extract(epoch FROM (now() AT TIME ZONE ''UTC'') - min(finish_time)), -1) AS age FROM
+          publish_ready pr
+
+          WHERE campaign IN (${campaign:singlequote}) AND publish_status IN (''unknown'', ''needs-manual-review'')
+          AND change_set_state
+
+          IN (''ready'', ''publishing'') AND EXISTS (SELECT FROM unnest(unpublished_branches) b WHERE b.mode IN
+          (''propose'',
+
+          ''attempt-push'', ''push-derived'', ''push'')) AND NOT EXISTS (SELECT FROM publish p WHERE p.revision
+          = pr.revision AND
+
+          p.result_code = ''success'')'
+        format: table
+    options:
+      colorMode: background
+      graphMode: none
+      textMode: value
+    defaults:
+      color:
+        mode: thresholds
+      mappings:
+        - type: value
+          options:
+            '-1':
+              text: none
+              color: green
+              index: 0
+      thresholds:
+        mode: absolute
+        steps:
+          - color: green
+            value: null
+          - color: yellow
+            value: 86400
+          - color: red
+            value: 604800
+  - title: Runs waiting for review over time
+    type: timeseries
+    width: 12
+    height: 4
+    requires:
+      - enable_node_exporter
+    description: 'The same count, taken every minute by the run metrics timer (janitor_pipeline_items, stage "waiting
+      for review"). A line that only grows: nobody reviews.'
+    defaults:
+      color:
+        mode: fixed
+        fixedColor: blue
+    targets:
+      - expr: sum(last_over_time(janitor_pipeline_items{stage="waiting for review", campaign=~"$campaign"}[2m]))
+        legend: waiting for review
+  - title: How many reviews are stored?
+    type: row
+  - title: Stored reviews, by verdict
+    type: stat
+    width: 24
+    description: Stored reviews of runs of the selected campaigns, one per reviewer and run, with the reviewer's
+      current verdict.
+    targets:
+      - sql: 'SELECT count(*) FILTER (WHERE v.verdict = ''approved'') AS approved, count(*) FILTER (WHERE v.verdict
+          = ''rejected'') AS
+
+          rejected, count(*) FILTER (WHERE v.verdict = ''abstained'') AS abstained FROM review v JOIN run r ON r.id
+          = v.run_id
+
+          WHERE r.campaign IN (${campaign:singlequote})'
+        format: table
+    options:
+      colorMode: value
+      graphMode: none
+      textMode: value_and_name
+      justifyMode: center
+    overrides:
+      - matcher:
+          id: byName
+          options: approved
+        properties:
+          - id: color
+            value:
+              mode: fixed
+              fixedColor: green
+      - matcher:
+          id: byName
+          options: rejected
+        properties:
+          - id: color
+            value:
+              mode: fixed
+              fixedColor: red
+  - title: Stored reviews per reviewer
+    type: table
+    description: One line per reviewer, with the reviews they stored on runs of the selected campaigns by verdict,
+      and when they last stored or changed one.
+    targets:
+      - sql: 'SELECT v.reviewer, count(*) FILTER (WHERE v.verdict = ''approved'') AS approved, count(*) FILTER (WHERE
+          v.verdict =
+
+          ''rejected'') AS rejected, count(*) FILTER (WHERE v.verdict = ''abstained'') AS abstained, count(*) AS
+          reviews,
+
+          max(v.reviewed_at) AS "last review" FROM review v JOIN run r ON r.id = v.run_id WHERE r.campaign IN
+
+          (${campaign:singlequote}) GROUP BY 1 ORDER BY reviews DESC, 1'
+        format: table
+    options:
+      showHeader: true
+      cellHeight: sm
+  - title: Stored reviews per campaign
+    type: table
+    description: One line per selected campaign that has reviews, with the reviews of its runs by verdict, and when
+      one was last stored or changed.
+    targets:
+      - sql: 'SELECT r.campaign::text AS campaign, count(*) FILTER (WHERE v.verdict = ''approved'') AS approved,
+          count(*) FILTER
+
+          (WHERE v.verdict = ''rejected'') AS rejected, count(*) FILTER (WHERE v.verdict = ''abstained'') AS abstained,
+          count(*) AS
+
+          reviews, max(v.reviewed_at) AS "last review" FROM review v JOIN run r ON r.id = v.run_id WHERE r.campaign
+          IN
+
+          (${campaign:singlequote}) GROUP BY 1 ORDER BY 1'
+        format: table
+    options:
+      showHeader: true
+      cellHeight: sm
+  - title: When were they reviewed?
+    type: row
+  - title: Reviews per day, by verdict
+    type: timeseries
+    width: 8
+    defaults:
+      color:
+        mode: fixed
+        fixedColor: blue
+    time_from: now-7d/d
+    description: 'Each stored review counts once, on the day of its reviewer''s current verdict (UTC): a changed
+      verdict moves it to the day of the change. With a relative time range, such as the default last 24 hours,
+      the graph shows the last 7 whole days and today so far (Grafana labels this "Last 7 days"): every day starts
+      inside the axis, and today''s point counts only the hours so far. With an absolute range, such as after a
+      zoom, it uses that range: a day shows only when its 00:00 is inside it, and the last day counts only up to
+      the end of the range.'
+    targets:
+      - sql: 'SELECT $__timeGroupAlias(v.reviewed_at, ''1d'', 0), v.verdict::text AS metric, count(*) AS value FROM
+          review v JOIN run r ON
+
+          r.id = v.run_id WHERE $__timeFilter(v.reviewed_at) AND r.campaign IN (${campaign:singlequote}) GROUP BY
+          1, 2 ORDER
+
+          BY 1'
+    overrides:
+      - matcher:
+          id: byName
+          options: approved
+        properties:
+          - id: color
+            value:
+              mode: fixed
+              fixedColor: green
+      - matcher:
+          id: byName
+          options: rejected
+        properties:
+          - id: color
+            value:
+              mode: fixed
+              fixedColor: red
+  - title: Reviews per day, by reviewer
+    type: timeseries
+    width: 8
+    defaults:
+      color:
+        mode: shades
+        fixedColor: blue
+    time_from: now-7d/d
+    description: 'Each stored review counts once, on the day of its reviewer''s current verdict (UTC): a changed
+      verdict moves it to the day of the change. With a relative time range, such as the default last 24 hours,
+      the graph shows the last 7 whole days and today so far (Grafana labels this "Last 7 days"): every day starts
+      inside the axis, and today''s point counts only the hours so far. With an absolute range, such as after a
+      zoom, it uses that range: a day shows only when its 00:00 is inside it, and the last day counts only up to
+      the end of the range.'
+    targets:
+      - sql: 'SELECT $__timeGroupAlias(v.reviewed_at, ''1d'', 0), v.reviewer AS metric, count(*) AS value FROM review
+          v JOIN run r ON
+
+          r.id = v.run_id WHERE $__timeFilter(v.reviewed_at) AND r.campaign IN (${campaign:singlequote}) GROUP BY
+          1, 2 ORDER
+
+          BY 1'
+  - title: Reviews per day, by campaign
+    type: timeseries
+    width: 8
+    defaults:
+      color:
+        mode: shades
+        fixedColor: blue
+    time_from: now-7d/d
+    description: 'Each stored review counts once, on the day of its reviewer''s current verdict (UTC): a changed
+      verdict moves it to the day of the change. With a relative time range, such as the default last 24 hours,
+      the graph shows the last 7 whole days and today so far (Grafana labels this "Last 7 days"): every day starts
+      inside the axis, and today''s point counts only the hours so far. With an absolute range, such as after a
+      zoom, it uses that range: a day shows only when its 00:00 is inside it, and the last day counts only up to
+      the end of the range.'
+    targets:
+      - sql: 'SELECT $__timeGroupAlias(v.reviewed_at, ''1d'', 0), r.campaign AS metric, count(*) AS value FROM review
+          v JOIN run r ON
+
+          r.id = v.run_id WHERE $__timeFilter(v.reviewed_at) AND r.campaign IN (${campaign:singlequote}) GROUP BY
+          1, 2 ORDER
+
+          BY 1'

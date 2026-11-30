@@ -122,6 +122,18 @@
     owner: "{{ ansible_user }}"
     mode: "0644"
 
+- name: Deploy the dashboards of campaign progress and of reviews
+  # Rendered from files/dashboards/<name>.yml. Panels that need the run
+  # counts are left out without enable_node_exporter.
+  ansible.builtin.template:
+    src: dashboard.json.j2
+    dest: "{{ grafana_home }}/dashboards/{{ item }}.json"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  vars:
+    dashboard_spec: "{{ lookup('ansible.builtin.file', 'dashboards/' + item + '.yml') | from_yaml }}"
+  loop: [campaign-progress, reviews]
+
 - name: Deploy the Prometheus and Grafana quadlet units
   ansible.builtin.template:
     src: "{{ item }}.container.j2"

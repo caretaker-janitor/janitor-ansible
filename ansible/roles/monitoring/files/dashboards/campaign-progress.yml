@@ -1,0 +1,379 @@
+---
+# Rendered by templates/dashboard.json.j2.
+title: 'Janitor: campaign progress'
+uid: janitor-campaign-progress
+description: How far each campaign is through its candidates, how fast the queue moves, when it is through, and
+  which queue items the runner hands out next.
+tags:
+  - janitor
+  - core
+  - scheduling
+  - control
+  - runner
+variables:
+  - name: campaign
+    label: Campaign
+    type: query
+    datasource:
+      type: grafana-postgresql-datasource
+      uid: postgres
+    query: 'SELECT campaign AS name FROM candidate UNION SELECT campaign FROM queue UNION SELECT campaign FROM change_set
+      UNION SELECT
+
+      campaign FROM run WHERE start_time > (now() AT TIME ZONE ''UTC'') - interval ''30 days'' UNION SELECT ''(no
+      campaign yet)'' WHERE
+
+      NOT EXISTS (SELECT FROM candidate) AND NOT EXISTS (SELECT FROM queue) AND NOT EXISTS (SELECT FROM run) AND
+      NOT EXISTS
+
+      (SELECT FROM change_set) ORDER BY 1'
+    definition: SELECT campaign AS name FROM candidate UNION SELECT campaign FROM queue UNION SELECT campaign FROM
+      change_set UNION SELECT campaign FROM run WHERE start_time > (now() AT TIME ZONE 'UTC') - interval '30 days'
+      UNION SELECT '(no campaign yet)' WHERE NOT EXISTS (SELECT FROM candidate) AND NOT EXISTS (SELECT FROM queue)
+      AND NOT EXISTS (SELECT FROM run) AND NOT EXISTS (SELECT FROM change_set) ORDER BY 1
+    multi: true
+    includeAll: true
+    refresh: 1
+    sort: 1
+    current:
+      selected: true
+      text:
+        - All
+      value:
+        - $__all
+panels:
+  - title: How far is each campaign?
+    type: row
+  - title: 'Queue: all items, held ones included'
+    type: stat
+    width: 5
+    description: 'Every queue item of the selected campaigns: waiting, running, or held by ended runs ("Queue: held
+      by ended runs"), which no worker gets until their claim is released.'
+    targets:
+      - sql: SELECT count(*) AS items FROM queue WHERE campaign IN (${campaign:singlequote})
+        format: table
+  - title: 'Queue: held by ended runs'
+    type: stat
+    width: 4
+    requires:
+      - enable_node_exporter
+    description: Queue items of the selected campaigns still claimed in Redis by a run that has ended (janitor_lost_queue_claims).
+      The runner hands them to no worker, so while this equals the queue, the queue does not move. Yellow from one.
+    targets:
+      - expr: sum(last_over_time(janitor_lost_queue_claims{campaign=~"$campaign"}[2m])) or vector(0)
+        legend: held
+    options:
+      colorMode: background
+      graphMode: none
+      textMode: value
+    defaults:
+      color:
+        mode: thresholds
+      thresholds:
+        mode: absolute
+        steps:
+          - color: green
+            value: null
+          - color: yellow
+            value: 1
+  - title: Runs finished per hour, last 6 hours
+    type: stat
+    width: 5
+    description: Runs of the selected campaigns that finished in the last 6 hours, with any result, divided by 6.
+    defaults:
+      decimals: 1
+    targets:
+      - sql: 'SELECT count(*) / 6.0 AS runs FROM run WHERE finish_time > (now() AT TIME ZONE ''UTC'') - interval
+          ''6 hours'' AND campaign IN
+
+          (${campaign:singlequote})'
+        format: table
+  - title: Time to work through the queue at that rate
+    type: stat
+    width: 5
+    unit: s
+    requires:
+      - enable_node_exporter
+    description: 'The queue items of the selected campaigns that a worker can get (items held by ended runs left
+      out: see "Queue: held by ended runs"), divided by their runs finished per hour in the last 6 hours. queue
+      empty: no queue item left (blue). 0: items left, but all held by ended runs, so nothing a worker can get (yellow).
+      no run in 6 h: items a worker can get are left, but none finished in the last 6 hours (yellow; with All selected
+      the workers finish nothing).'
+    targets:
+      - sql: SELECT count(*) AS items FROM queue WHERE campaign IN (${campaign:singlequote})
+        format: table
+        ref: Q
+        hide: true
+      - expr: sum(last_over_time(janitor_lost_queue_claims{campaign=~"$campaign"}[2m])) or vector(0)
+        ref: H
+        hide: true
+      - sql: 'SELECT (CASE WHEN NOT EXISTS (SELECT FROM queue WHERE campaign IN (${campaign:singlequote})) THEN
+          1 ELSE count(*) END) / 6.0 AS runs
+
+          FROM run WHERE finish_time > (now() AT TIME ZONE ''UTC'') - interval ''6 hours'' AND campaign IN (${campaign:singlequote})'
+        format: table
+        ref: R
+        hide: true
+      - math: ($R > 0) * ($Q - $H) * 3600 / ($R + ($R == 0)) - ($Q == 0) - 2 * ($R == 0) * ($Q > $H)
+        ref: T
+    defaults:
+      noValue: no data
+      color:
+        mode: thresholds
+      thresholds:
+        mode: absolute
+        steps:
+          - color: blue
+            value: null
+      mappings:
+        - type: value
+          options:
+            '0':
+              text: nothing a worker can get
+              color: yellow
+              index: 0
+            '-1':
+              text: queue empty
+              color: blue
+              index: 1
+            '-2':
+              text: no run in 6 h
+              color: yellow
+              index: 2
+  - title: Running now
+    type: stat
+    width: 5
+    requires:
+      - enable_node_exporter
+    description: 'Runs of the selected campaigns in progress, from the runner''s store in Redis. Its value comes
+      from metrics files the hosts write: an old, missing or unreadable file, or a node exporter that does not answer,
+      makes it wrong or empty. More than there are worker slots: runs of a restarted worker the runner still holds
+      until its watchdog drops them.'
+    targets:
+      - expr: sum(janitor_campaign_runs_in_progress{campaign=~"$campaign"}) or vector(0)
+        legend: running
+  - title: Progress per campaign
+    type: table
+    width: 24
+    height: 12
+    description: 'One line per campaign. candidates: its candidates. done: candidates that have a run and no queue
+      item, so the ones run since they were last scheduled. success, nothing to do and failed split those by the
+      result of their last run. done (%): done of candidates. queued: its queue items, waiting or running, held
+      ones included. runs per hour: its runs that finished in the last 6 hours, divided by 6. time left at its own
+      rate (held ones included): queued divided by runs per hour, queue empty when it has no queue item, no run
+      in 6 h when none finished; items held by ended runs are counted though no worker gets them (see "Queue: held
+      by ended runs"), and time left in queue order counts their places too. time left in queue order: when the
+      runner reaches the last of its queue items, at the runs per hour of all campaigns, as it hands items out in
+      queue order (bucket, score, priority, id) and not one campaign after the other.'
+    targets:
+      - sql: 'WITH c AS (SELECT campaign::text AS campaign, codebase, coalesce(change_set, '''') AS change_set FROM
+          candidate),
+
+          q AS (SELECT campaign::text AS campaign, codebase, coalesce(change_set, '''') AS change_set FROM queue),
+
+          lr AS (SELECT l.campaign::text AS campaign, l.codebase, r.result_code FROM last_run l JOIN run r ON r.id
+          =
+
+          l.last_run_id),
+
+          per AS (SELECT c.campaign, count(*) AS candidates, count(lr.result_code) FILTER (WHERE q.codebase IS NULL)
+          AS done,
+
+          count(*) FILTER (WHERE q.codebase IS NULL AND lr.result_code = ''success'') AS success, count(*) FILTER
+          (WHERE
+
+          q.codebase IS NULL AND lr.result_code IN (''nothing-to-do'', ''nothing-new-to-do'')) AS nothing, count(*)
+          FILTER (WHERE
+
+          q.codebase IS NULL AND lr.result_code NOT IN (''success'', ''nothing-to-do'', ''nothing-new-to-do''))
+          AS failed FROM c
+
+          LEFT JOIN q USING (campaign, codebase, change_set) LEFT JOIN lr USING (campaign, codebase) GROUP BY 1),
+
+          queued AS (SELECT campaign, count(*) AS n FROM q GROUP BY 1),
+
+          rate AS (SELECT campaign::text AS campaign, count(*) AS n FROM run WHERE finish_time > (now() AT TIME
+          ZONE ''UTC'') -
+
+          interval ''6 hours'' GROUP BY 1),
+
+          ordered AS (SELECT qu.campaign::text AS campaign, row_number() OVER (ORDER BY qu.bucket ASC, CASE WHEN
+
+          ca.success_chance IS NOT NULL THEN ca.success_chance * 100 + (100 - qu.priority) ELSE 100 - qu.priority
+          END DESC,
+
+          qu.priority ASC, qu.id ASC) AS position FROM queue qu LEFT JOIN candidate ca ON ca.codebase = qu.codebase
+          AND
+
+          ca.campaign = qu.campaign AND coalesce(ca.change_set, '''') = coalesce(qu.change_set, '''')),
+
+          last AS (SELECT campaign, max(position) AS position FROM ordered GROUP BY 1),
+
+          names AS (SELECT campaign FROM per UNION SELECT campaign FROM queued)
+
+          SELECT names.campaign, coalesce(per.candidates, 0) AS candidates, coalesce(per.done, 0) AS done, coalesce(per.success,
+
+          0) AS success, coalesce(per.nothing, 0) AS "nothing to do", coalesce(per.failed, 0) AS failed, coalesce(per.done,
+          0)::float
+
+          / nullif(per.candidates, 0) AS "done (%)", coalesce(queued.n, 0) AS queued, coalesce(rate.n, 0) / 6.0
+          AS
+
+          "runs per hour", CASE WHEN queued.n IS NULL THEN -1 ELSE queued.n * 21600.0 / nullif(rate.n, 0) END AS
+          "time left at its own rate (held ones included)",
+
+          CASE WHEN last.position IS NULL THEN -1 ELSE last.position * 21600.0 / nullif((SELECT sum(n) FROM rate),
+          0) END AS "time left in queue order" FROM names LEFT JOIN per USING (campaign) LEFT
+
+          JOIN queued USING (campaign) LEFT JOIN rate USING (campaign) LEFT JOIN last USING (campaign) WHERE names.campaign
+          IN
+
+          (${campaign:singlequote}) ORDER BY 1'
+        format: table
+    options:
+      showHeader: true
+      cellHeight: sm
+    overrides:
+      - matcher:
+          id: byName
+          options: done (%)
+        properties:
+          - id: unit
+            value: percentunit
+          - id: min
+            value: 0
+          - id: max
+            value: 1
+          - id: custom.cellOptions
+            value:
+              type: gauge
+              mode: basic
+      - matcher:
+          id: byName
+          options: runs per hour
+        properties:
+          - id: decimals
+            value: 1
+      - matcher:
+          id: byRegexp
+          options: time left.*
+        properties:
+          - id: unit
+            value: s
+          - id: mappings
+            value:
+              - type: value
+                options:
+                  '-1':
+                    text: queue empty
+                    color: blue
+          - id: noValue
+            value: no run in 6 h
+    defaults:
+      noValue: none
+  - title: Queue items per campaign
+    type: timeseries
+    width: 12
+    defaults:
+      color:
+        mode: shades
+        fixedColor: blue
+    requires:
+      - enable_node_exporter
+    description: 'Queue items, waiting or running, of each selected campaign, and dashed the items held by ended
+      runs, which the waiting count leaves out (no worker gets them until their claim is released). Its lines come
+      from metrics files the hosts write: an old, missing or unreadable file, or a node exporter that does not answer,
+      makes them wrong or leaves gaps .'
+    targets:
+      - expr: sum by (campaign) (last_over_time(janitor_pipeline_items{stage="in the queue (waiting or running)",
+          campaign=~"$campaign"}[2m]))
+        legend: '{{campaign}}'
+      - expr: sum by (campaign) (last_over_time(janitor_lost_queue_claims{campaign=~"$campaign"}[2m])) > 0
+        legend: '{{campaign}} held by ended runs'
+    overrides:
+      - matcher:
+          id: byRegexp
+          options: .* held by ended runs
+        properties:
+          - id: custom.lineStyle
+            value:
+              fill: dash
+              dash:
+                - 10
+                - 10
+          - id: color
+            value:
+              mode: shades
+              fixedColor: yellow
+  - title: Runs finished per hour, by campaign
+    type: timeseries
+    width: 12
+    description: Runs with any result, by the time they finished. Each hour is drawn at its start, so the hour in
+      progress shows at once.
+    targets:
+      - sql: 'SELECT $__timeGroupAlias(finish_time, ''1h'', 0), campaign AS metric, count(*) AS value FROM run WHERE
+
+          $__timeFilter(finish_time) AND campaign IN (${campaign:singlequote}) GROUP BY 1, 2 ORDER BY 1'
+    defaults:
+      noValue: none
+      color:
+        mode: shades
+        fixedColor: blue
+  - title: Running now, by campaign
+    type: bargauge
+    width: 24
+    requires:
+      - enable_node_exporter
+    description: 'Runs in progress per campaign, from the runner''s store in Redis. A campaign with no run in progress
+      has no bar. Its value comes from metrics files the hosts write: an old, missing or unreadable file, or a node
+      exporter that does not answer, makes it wrong or empty.'
+    defaults:
+      noValue: nothing running
+    options:
+      orientation: horizontal
+      displayMode: basic
+    targets:
+      - expr: sum by (campaign) (janitor_campaign_runs_in_progress{campaign=~"$campaign"})
+        legend: '{{campaign}}'
+  - title: What does the runner hand out next?
+    type: row
+  - title: Next queue items, in the runner's order
+    type: table
+    width: 24
+    height: 14
+    description: 'The first 20 queue items of the selected campaigns in the order the runner hands them out: bucket,
+      then score (the candidate''s success chance times 100, plus 100 minus the priority), then priority, then id.
+      The runner also skips the items a run already holds and the codebases of hosts it avoids, which this list
+      cannot see, so a running item can show at the top.'
+    targets:
+      - sql: 'SELECT q.id AS "queue id", q.codebase, q.campaign, q.bucket, CASE WHEN c.success_chance IS NOT NULL
+          THEN
+
+          c.success_chance * 100 + (100 - q.priority) ELSE 100 - q.priority END AS score, q.priority,
+
+          extract(epoch FROM q.estimated_duration) AS "estimated run time" FROM queue q LEFT JOIN candidate c ON
+          c.codebase =
+
+          q.codebase AND c.campaign = q.campaign AND coalesce(c.change_set, '''') = coalesce(q.change_set, '''')
+          WHERE q.campaign
+
+          IN (${campaign:singlequote}) ORDER BY q.bucket ASC, score DESC, q.priority ASC, q.id ASC LIMIT 20'
+        format: table
+    options:
+      showHeader: true
+      cellHeight: sm
+    overrides:
+      - matcher:
+          id: byName
+          options: estimated run time
+        properties:
+          - id: unit
+            value: s
+      - matcher:
+          id: byName
+          options: score
+        properties:
+          - id: decimals
+            value: 1
+    defaults:
+      noValue: none
