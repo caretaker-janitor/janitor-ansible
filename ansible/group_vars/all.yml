@@ -112,6 +112,10 @@ prometheus_job_names:
   site: janitor.site
   cupboard: janitor.cupboard
   worker: janitor.worker
+# More scrape_configs entries, in Prometheus's own format, appended as
+# they are: for services beside Janitor that this playbook does not run.
+# Each needs a job_name of its own.
+prometheus_extra_scrape_configs: []
 grafana_image: docker.io/grafana/grafana:13.2.4
 grafana_home: "/home/{{ ansible_user }}/grafana"
 grafana_port: 3300

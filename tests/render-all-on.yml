@@ -46,3 +46,7 @@ enable_mail_filter: true
 enable_mta: true
 mta_domains: [gitea.example.org]
 mta_mail_filter_recipients: [janitor-bot]
+prometheus_extra_scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ["192.0.2.20:9100"]

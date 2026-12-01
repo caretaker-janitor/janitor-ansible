@@ -133,6 +133,15 @@
         quiet: true
       when: enable_gitea | bool
 
+    - name: Check each extra Prometheus scrape config has a job name of its own
+      ansible.builtin.assert:
+        that:
+          - prometheus_extra_scrape_configs | map(attribute='job_name', default='') | select('equalto', '') | list | length == 0
+          - prometheus_extra_scrape_configs | map(attribute='job_name') | unique | length == prometheus_extra_scrape_configs | length
+        fail_msg: Each entry of prometheus_extra_scrape_configs needs a job_name of its own.
+        quiet: true
+      when: enable_monitoring | bool
+
     - name: Check monitoring has a Grafana admin password
       ansible.builtin.assert:
         that:

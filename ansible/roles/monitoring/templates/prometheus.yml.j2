@@ -15,3 +15,7 @@ scrape_configs:
       - targets: ["{{ hostvars[host].janitor_worker_address }}:9821"]
         labels: {host: "{{ host }}"}
 {% endfor %}
+{% if prometheus_extra_scrape_configs | length > 0 %}
+  # prometheus_extra_scrape_configs, as they are.
+  {{ prometheus_extra_scrape_configs | to_nice_yaml(indent=2, sort_keys=false) | indent(2) }}
+{% endif %}
