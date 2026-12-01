@@ -8,7 +8,8 @@ janitor_quadlet_sbuild_chroot_build: >-
   {{ janitor_archive_mirror }}
   {% for source in janitor_sbuild_extra_sources %}/etc/janitor/sbuild-apt/janitor-{{ source.name }}.sources {% endfor %}
   --mode=unshare --arch=amd64
-  --components={{ janitor_distribution_components.split() | join(',') }} &&
+  --components={{ janitor_distribution_components.split() | join(',') }}
+  {% if janitor_sbuild_chroot_extra_packages | length > 0 %}--include={{ janitor_sbuild_chroot_extra_packages | join(',') }}{% endif %} &&
   mv /root/.cache/sbuild/{{ janitor_sbuild_chroot }}.partial.tar.xz
   /root/.cache/sbuild/{{ janitor_sbuild_chroot }}.tar.xz
 # janitor_sbuild_extra_sources on the worker host, one janitor-<name>.sources

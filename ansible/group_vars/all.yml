@@ -60,8 +60,8 @@ janitor_distribution: unstable
 janitor_archive_mirror: http://deb.debian.org/debian
 # Its archive components, separated by spaces as in a deb822 Components
 # field, also those of the sbuild chroot tarball. Add contrib, non-free
-# and non-free-firmware when packages build-depend on them. The chroot
-# takes a change at its next remake by janitor-sbuild-chroot.timer.
+# and non-free-firmware when packages build-depend on them. A change
+# remakes the sbuild chroot tarball at the next deploy.
 janitor_distribution_components: main
 # The lintian-fixes campaign's build distribution, also in the worker's sbuild chroot name.
 janitor_lintian_fixes_build_distribution: lintian-fixes
@@ -173,6 +173,10 @@ janitor_sbuild_chroot: "{{ janitor_distribution }}-amd64-sbuild"
 janitor_sbuild_chroot_aliases:
   - "{{ janitor_lintian_fixes_build_distribution }}-amd64-sbuild"
   - unchanged-amd64-sbuild
+# Packages the sbuild chroot tarball gets on top of mmdebstrap's buildd
+# variant, for example adduser when a build dependency's maintainer script
+# calls addgroup. A change remakes the tarball at the next deploy.
+janitor_sbuild_chroot_extra_packages: []
 # Extra apt sources in the sbuild chroot: {name, uris, suites,
 # components, key}. key is an ASCII-armored OpenPGP key file (.asc) on
 # the Ansible controller. It goes inline into the source's Signed-By, so

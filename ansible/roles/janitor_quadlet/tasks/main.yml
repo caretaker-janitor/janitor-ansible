@@ -145,8 +145,17 @@
   changed_when: "'Successfully cached' in janitor_quadlet_ogni_cache_env.stderr"
   when: "'worker' in janitor_services"
 
+- name: Record how the sbuild chroot tarball is made
+  ansible.builtin.copy:
+    content: "{{ janitor_quadlet_sbuild_chroot_build }}\n"
+    dest: "{{ janitor_home }}/sbuild-chroot.settings"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  register: janitor_quadlet_chroot_settings
+  when: "'worker' in janitor_services"
+
 # Kept until a remake succeeds, so a failed one is tried again on the next run.
-- name: Mark the sbuild chroot tarball for remaking when its extra apt sources changed
+- name: Mark the sbuild chroot tarball for remaking when its settings or extra apt sources changed
   ansible.builtin.file:
     path: "{{ janitor_home }}/sbuild-chroot.remake"
     state: touch
@@ -154,7 +163,7 @@
     mode: "0644"
   when:
     - "'worker' in janitor_services"
-    - janitor_quadlet_sbuild_sources is changed or janitor_quadlet_sbuild_apt_removed is changed
+    - janitor_quadlet_sbuild_sources is changed or janitor_quadlet_sbuild_apt_removed is changed or janitor_quadlet_chroot_settings is changed
 
 # sbuild's unshare-mode tarball (janitor_quadlet_sbuild_chroot_build).
 - name: Check whether the sbuild chroot tarball exists

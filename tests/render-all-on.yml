@@ -28,3 +28,4 @@ janitor_config_extra: |
     name: "render-extra"
   }
 janitor_worker_memory_max: 8G
+janitor_sbuild_chroot_extra_packages: [adduser]
