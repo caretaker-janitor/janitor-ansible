@@ -33,6 +33,13 @@
         fail_msg: janitor_distribution_components must be archive components separated by spaces.
         quiet: true
 
+    - name: Check janitor_worker_memory_max
+      ansible.builtin.assert:
+        that:
+          - janitor_worker_memory_max | string is match('^([0-9]+[KMGT]?|[0-9]+%|infinity)?$')
+        fail_msg: janitor_worker_memory_max must be empty or a systemd MemoryMax= value such as 8G.
+        quiet: true
+
     - name: Check each extra sbuild apt source
       ansible.builtin.assert:
         that:

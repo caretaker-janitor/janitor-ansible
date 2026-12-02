@@ -193,6 +193,13 @@ janitor_worker_extra_packages: []
 # testing.
 janitor_worker_unstable_packages: [lintian-brush, debian-codemods]
 janitor_worker_image: localhost/janitor-worker-custom:latest
+# MemoryMax= of the worker's unit, for example 8G. It covers the container
+# and every build it starts, so a runaway build is killed inside the
+# worker's own unit, not by the kernel's OOM killer anywhere on the host.
+# Empty sets none. It needs the memory controller delegated to the deploy
+# user's systemd, as Debian does by default. There is no MemoryHigh= on
+# purpose: on a host without swap it can stall the unit for good.
+janitor_worker_memory_max: ""
 
 # Optional: janitor-auto-upload debsigns every successful Debian build
 # with auto_upload_debsign_keyid (a key in auto_upload_gnupg_home) and

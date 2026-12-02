@@ -27,3 +27,4 @@ janitor_config_extra: |
   campaign {
     name: "render-extra"
   }
+janitor_worker_memory_max: 8G

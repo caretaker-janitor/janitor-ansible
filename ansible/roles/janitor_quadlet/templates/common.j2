@@ -14,6 +14,10 @@ Restart=on-failure
 SuccessExitStatus=143
 RestartSec=5
 TimeoutStartSec=120
+{% if item == 'worker' and janitor_worker_memory_max | length > 0 %}
+# janitor_worker_memory_max: the container and every build it starts.
+MemoryMax={{ janitor_worker_memory_max }}
+{% endif %}
 
 [Install]
 WantedBy=default.target
