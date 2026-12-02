@@ -186,6 +186,11 @@ janitor_sbuild_extra_sources: []
 # campaign. With --build-dep-resolver=aptitude, a build dependency can come
 # from an extra source apt does not pick by default, such as experimental.
 janitor_sbuild_build_command: sbuild -Asv --no-clean-source
+# Environment for every sbuild build, {NAME: value}, which sbuild passes
+# into the build past its environment filter, for example
+# {DEB_BUILD_OPTIONS: "parallel=4"}: without it a build runs make -j1.
+# sbuild reads it at each build, so a change needs no restart.
+janitor_sbuild_build_environment: {}
 # The published worker image has neither ognibuild, whose "ogni cache-env"
 # makes the build session image, nor codemods (Janitor's docs/production.md,
 # "Worker images"). The playbook builds a derived image with ognibuild and the

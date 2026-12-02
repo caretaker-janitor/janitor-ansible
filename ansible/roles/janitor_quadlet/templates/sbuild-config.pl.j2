@@ -1,0 +1,12 @@
+# Managed by Ansible (roles/janitor_quadlet). sbuild reads this after
+# /etc/sbuild/sbuild.conf, at every build.
+{% if janitor_sbuild_build_environment | length > 0 %}
+# janitor_sbuild_build_environment, passed into every build past sbuild's
+# environment filter.
+$build_environment = {
+{% for name, value in janitor_sbuild_build_environment | dictsort %}
+    '{{ name }}' => '{{ value }}',
+{% endfor %}
+};
+{% endif %}
+1;

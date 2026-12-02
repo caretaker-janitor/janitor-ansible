@@ -40,6 +40,17 @@
         fail_msg: janitor_worker_memory_max must be empty or a systemd MemoryMax= value such as 8G.
         quiet: true
 
+    - name: Check janitor_sbuild_build_environment
+      ansible.builtin.assert:
+        that:
+          - janitor_sbuild_build_environment is mapping
+          - janitor_sbuild_build_environment | dict2items | rejectattr('key', 'match', '^[A-Za-z_][A-Za-z0-9_]*$') | list | length == 0
+          - janitor_sbuild_build_environment.values() | map('string') | select('search', "['\\\\]") | list | length == 0
+        fail_msg: >-
+          janitor_sbuild_build_environment maps environment variable names to
+          values without a single quote or a backslash.
+        quiet: true
+
     - name: Check each extra sbuild apt source
       ansible.builtin.assert:
         that:

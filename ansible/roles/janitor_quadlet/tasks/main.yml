@@ -32,6 +32,23 @@
   ansible.builtin.import_tasks: sbuild_apt.yml
   when: "'worker' in janitor_services"
 
+- name: Create the worker's sbuild settings directory
+  ansible.builtin.file:
+    path: "{{ janitor_home }}/sbuild-config"
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0755"
+  when: "'worker' in janitor_services"
+
+# sbuild reads it at each build, so a change needs no restart.
+- name: Deploy the worker's sbuild settings
+  ansible.builtin.template:
+    src: sbuild-config.pl.j2
+    dest: "{{ janitor_home }}/sbuild-config/config.pl"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  when: "'worker' in janitor_services"
+
 - name: Deploy the quadlet units
   # The file name sets the unit name.
   ansible.builtin.template:
