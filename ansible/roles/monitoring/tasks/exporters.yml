@@ -7,6 +7,14 @@
     policy_rc_d: 101
     state: present
 
+- name: Create the node exporter's textfile directory, which the run metrics timer writes to
+  ansible.builtin.file:
+    path: "{{ monitoring_textfile_dir }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0755"
+  when: "'node' in monitoring_exporters"
+
 - name: Make the syslog daemon write only the mail lines the Postfix exporter reads
   # Everything else stays in the journal. Without this, rsyslog copies
   # the whole journal into /var/log/syslog and user.log.

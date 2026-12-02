@@ -39,17 +39,62 @@
   community.postgresql.postgresql_user:
     name: "{{ ansible_user }}"
 
-- name: Let Grafana's PostgreSQL role read the tables the overview dashboard queries
+# The dashboards and janitor-run-metrics read it as the deploy user.
+- name: Let Grafana's PostgreSQL role read every table
   become: true
   become_user: postgres
   community.postgresql.postgresql_privs:
     login_db: janitor
     type: table
-    objs: merge_proposal,publish,queue,run
+    objs: ALL_IN_SCHEMA
     schema: public
     role: "{{ ansible_user }}"
     privs: SELECT
     state: present
+
+- name: Write the run and pipeline counts for the node exporter
+  when: enable_node_exporter | bool
+  block:
+    - name: Install redis-cli for the run metrics
+      ansible.builtin.apt:
+        name: redis-tools
+        state: present
+
+    - name: Install /usr/local/bin/janitor-run-metrics
+      ansible.builtin.template:
+        src: janitor-run-metrics.j2
+        dest: /usr/local/bin/janitor-run-metrics
+        mode: "0755"
+
+    - name: Create the systemd user unit directory
+      ansible.builtin.file:
+        path: "/home/{{ ansible_user }}/.config/systemd/user"
+        state: directory
+        owner: "{{ ansible_user }}"
+        mode: "0755"
+
+    - name: Deploy janitor-run-metrics.service and janitor-run-metrics.timer
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/home/{{ ansible_user }}/.config/systemd/user/{{ item }}"
+        owner: "{{ ansible_user }}"
+        mode: "0644"
+      loop:
+        - janitor-run-metrics.service
+        - janitor-run-metrics.timer
+      register: monitoring_run_metrics_units
+
+    - name: Enable janitor-run-metrics.timer
+      become: true
+      become_user: "{{ ansible_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[ansible_user][1] }}"
+      ansible.builtin.systemd:
+        name: janitor-run-metrics.timer
+        scope: user
+        daemon_reload: "{{ monitoring_run_metrics_units is changed }}"
+        enabled: true
+        state: started
 
 - name: Deploy Grafana's admin password
   ansible.builtin.template:

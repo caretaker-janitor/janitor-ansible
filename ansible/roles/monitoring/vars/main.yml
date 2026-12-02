@@ -1,4 +1,6 @@
 ---
+# The node exporter's textfiles: the run and pipeline counts.
+monitoring_textfile_dir: /var/lib/janitor-metrics
 # Debian's exporter packages and the Pushgateway, each on the listen
 # address through ARGS in its /etc/default file.
 monitoring_exporter_settings:
@@ -18,12 +20,17 @@ monitoring_exporter_settings:
     package: prometheus-blackbox-exporter
     port: "{{ blackbox_exporter_port }}"
     args: --config.file=/etc/prometheus/janitor-blackbox.yml --web.listen-address={{ janitor_listen_address }}:{{ blackbox_exporter_port }}
+  node:
+    package: prometheus-node-exporter
+    port: "{{ node_exporter_port }}"
+    args: --web.listen-address={{ janitor_listen_address }}:{{ node_exporter_port }} --collector.textfile.directory={{ monitoring_textfile_dir }}
   pushgateway:
     package: prometheus-pushgateway
     port: "{{ pushgateway_port }}"
     args: --web.listen-address={{ janitor_listen_address }}:{{ pushgateway_port }}
 monitoring_exporters: >-
-  {{ (['postgres'] if enable_postgres_exporter | bool else [])
+  {{ (['node'] if enable_node_exporter | bool else [])
+     + (['postgres'] if enable_postgres_exporter | bool else [])
      + (['redis'] if enable_redis_exporter | bool else [])
      + (['postfix'] if enable_postfix_exporter | bool and enable_mta | bool else [])
      + (['blackbox'] if enable_blackbox_exporter | bool else [])

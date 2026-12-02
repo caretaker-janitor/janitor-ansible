@@ -118,6 +118,11 @@ prometheus_job_names:
 prometheus_extra_scrape_configs: []
 # Exporters from Debian's packages on the control host, with
 # enable_monitoring, each on the listen address.
+# The node exporter also serves Janitor's run and pipeline counts, which
+# janitor-run-metrics.timer writes every minute from PostgreSQL and Redis
+# (the campaign progress and reviews dashboards use them).
+enable_node_exporter: true
+node_exporter_port: 9100
 enable_postgres_exporter: true
 postgres_exporter_port: 9187
 enable_redis_exporter: true
