@@ -23,3 +23,7 @@ enable_ognibuild_dep: true
 
 # A generic campaign, built with ognibuild on the worker.
 enable_generic_campaign: true
+
+# Prometheus and Grafana on control.
+enable_monitoring: true
+grafana_admin_password: vagrant-dev-only-grafana
