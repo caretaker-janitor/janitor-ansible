@@ -202,6 +202,17 @@ janitor_worker_extra_packages: []
 # testing.
 janitor_worker_unstable_packages: [lintian-brush, debian-codemods]
 janitor_worker_image: localhost/janitor-worker-custom:latest
+# CA certificates (PEM files on the machine running ansible-playbook) the
+# derived worker image trusts, for example a private forge's or mirror's.
+# A change rebuilds the image.
+janitor_worker_extra_ca_certificates: []
+# With caddy_self_signed, the worker mounts the host's CA bundle, which
+# holds the control host's certificate, read-only over its own. Set it
+# false when builds upgrade ca-certificates inside the worker container
+# (its postinst cannot rewrite a read-only bundle, and dpkg then fails
+# every later install), and list the control host's certificate in
+# janitor_worker_extra_ca_certificates instead.
+janitor_worker_mount_host_ca_bundle: true
 # MemoryMax= of the worker's unit, for example 8G. It covers the container
 # and every build it starts, so a runaway build is killed inside the
 # worker's own unit, not by the kernel's OOM killer anywhere on the host.

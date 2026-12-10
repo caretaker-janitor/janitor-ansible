@@ -182,6 +182,43 @@
   loop_control:
     label: "{{ item.item.key }}"
 
+- name: Create the directory of the worker image's extra CA certificates
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/janitor-worker-image/ca"
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0755"
+  when: "'worker' in janitor_services"
+
+# update-ca-certificates takes only *.crt files.
+- name: Copy the worker image's extra CA certificates
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/home/{{ ansible_user }}/janitor-worker-image/ca/{{ item | basename | regex_replace('[.](pem|crt)$', '') }}.crt"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  loop: "{{ janitor_worker_extra_ca_certificates }}"
+  register: janitor_source_worker_ca
+  when: "'worker' in janitor_services"
+
+- name: Find the worker image's CA certificates
+  ansible.builtin.find:
+    paths: "/home/{{ ansible_user }}/janitor-worker-image/ca"
+  register: janitor_source_worker_ca_found
+  when: "'worker' in janitor_services"
+
+- name: Remove the CA certificates no longer in janitor_worker_extra_ca_certificates
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ janitor_source_worker_ca_found.files | map(attribute='path')
+       | reject('in', janitor_worker_extra_ca_certificates | map('basename') | map('regex_replace', '[.](pem|crt)$', '')
+                      | map('regex_replace', '^', '/home/' ~ ansible_user ~ '/janitor-worker-image/ca/')
+                      | map('regex_replace', '$', '.crt') | list) | list }}
+  register: janitor_source_worker_ca_removed
+  when: "'worker' in janitor_services"
+
 - name: Write the derived worker image's Containerfile
   # As Janitor's docs/containers.md, "Custom worker tooling", describes.
   ansible.builtin.copy:
@@ -200,6 +237,10 @@
            > /etc/apt/preferences.d/janitor-unstable
       {% endif %}
       RUN apt-get update && apt-get install -y --no-install-recommends {{ (['ognibuild'] + janitor_worker_extra_packages) | join(' ') }} && apt-get clean
+      {% if janitor_worker_extra_ca_certificates | length > 0 %}
+      COPY ca/ /usr/local/share/ca-certificates/janitor-extra/
+      RUN update-ca-certificates
+      {% endif %}
   register: janitor_source_containerfile
   when: "'worker' in janitor_services"
 
@@ -230,4 +271,7 @@
   changed_when: true
   when:
     - "'worker' in janitor_services"
-    - janitor_source_containerfile.changed or 'MISSING' in janitor_source_worker_state.stdout or 'STALE' in janitor_source_worker_state.stdout
+    - >-
+      janitor_source_containerfile.changed or janitor_source_worker_ca is changed
+      or janitor_source_worker_ca_removed is changed
+      or 'MISSING' in janitor_source_worker_state.stdout or 'STALE' in janitor_source_worker_state.stdout
