@@ -5,6 +5,8 @@ After=prometheus.service
 
 [Container]
 Image={{ grafana_image }}
+# Output to the journal, whatever podman\'s default is on this host.
+LogDriver=journald
 ContainerName=grafana
 Network=host
 EnvironmentFile={{ grafana_home }}/grafana.env

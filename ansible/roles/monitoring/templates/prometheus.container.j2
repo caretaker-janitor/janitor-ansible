@@ -4,6 +4,8 @@ Description=Prometheus, scraping the Janitor services' /metrics
 
 [Container]
 Image={{ prometheus_image }}
+# Output to the journal, whatever podman\'s default is on this host.
+LogDriver=journald
 ContainerName=prometheus
 Network=host
 Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time={{ prometheus_retention }} --web.listen-address={{ janitor_listen_address }}:{{ prometheus_port }}
