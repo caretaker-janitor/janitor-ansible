@@ -4,8 +4,11 @@ An Ansible playbook that deploys a [Janitor](https://github.com/janitor-team/jan
 instance onto one Debian 13 host, with optional worker hosts. Every
 service runs as a rootless podman container under systemd, next to
 PostgreSQL, Redis and Caddy. Optional parts, each off by default:
-auto-upload, the ognibuild dependency server, a generic campaign, extra
-apt sources for the sbuild chroot, and Prometheus with Grafana.
+auto-upload (with a local test target), the ognibuild dependency server,
+a generic campaign, extra apt sources and packages for the sbuild
+chroot, an apt cache, Gitea to publish to, S3 log storage (with a local
+test Garage), tracing with Jaeger, the mail filter (with a local test
+Postfix), and Prometheus with Grafana, exporters and a Pushgateway.
 
 This is not part of the Janitor project and is not maintained by it.
 Questions and bugs about this playbook go to this repository's issues,
@@ -20,19 +23,29 @@ updated by hand, so it can lag behind Janitor's main branch: a change to
 a service's options, ports or images upstream can break a deploy until
 the playbook catches up.
 
-How it is checked: every push and pull request runs the lint checks
-(`ansible-lint`, `yamllint`, the syntax check and every template
-rendered). Every change to the playbook also runs a test deploy into a
-fresh Debian 13 VM with the latest images Janitor publishes, then runs
-the playbook again, which must change nothing, and checks that every
-service answers. The same test deploy runs every Monday against the
-head of Janitor's main branch. The latest results:
+How it is checked: every push and pull request runs the static checks
+of `tests/lint.sh` (`ansible-lint` with its production profile,
+`yamllint`, the syntax check, every template rendered with every option
+off and on, shellcheck, actionlint, zizmor and the actions' SHA pins).
+Every change to the playbook also runs a test deploy into a fresh
+Debian 13 VM with the latest images Janitor publishes and every optional
+part on, runs the playbook again, which must change nothing, and then
+`tests/e2e.sh`: a real lintian-fixes run and a generic run of a Debian
+package, followed through the build, the stores, the logs, the diff,
+the apt archive, the site, a review and the publish of the change into
+the local Gitea, auto-upload and every other service. The same test
+deploy runs every Monday against the head of Janitor's main branch. The
+latest results:
 https://github.com/caretaker-janitor/janitor-ansible/actions/workflows/deploy-test.yml
 
-Last checked against Janitor main 5cc12fc1c8b9df03d7fad96b185040d78e96b15c
-(28 December 2026): `ansible-playbook --syntax-check`, `ansible-lint` and
-the Jinja templates. To deploy exactly that version, set
-`janitor_branch` to that commit.
+Last checked by hand against Janitor main
+e80833fad91a9819b89d8d7868b72ea28b06cbec (31 December 2026), with the
+images Janitor published that day: a deploy into a Debian 13 VM with
+`vagrant up` and every optional part on (`tests/vagrant-test.sh`), a
+second run that changed nothing, and `tests/e2e.sh`: a lintian-fixes run
+of sl and a generic run of python-wakeonlan followed through every
+service. To deploy exactly that version, set `janitor_branch` to that
+commit.
 
 ## Using it
 
@@ -48,8 +61,9 @@ ansible-playbook site.yml -e @my-instance.yml -e @~/janitor-secrets.yml
 ```
 
 [USAGE.md](USAGE.md) has the details: what the host needs, the
-variables, checking the services, monitoring, upgrading, backing up,
-and a test VM with Vagrant. Every variable and its default is in
+variables, several hosts, the optional parts, checking the services,
+monitoring, upgrading, backing up, a test VM with Vagrant, and the
+tests. Every variable and its default is in
 `ansible/group_vars/all.yml`.
 
 ## Licence

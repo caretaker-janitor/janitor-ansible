@@ -71,6 +71,72 @@ Caddy (`janitor_runner_vcs_location`, by default `janitor_external_url`),
 so a worker on another host can open it. The other services use the
 stores' loopback ports.
 
+## Several hosts
+
+Put the control host into `[control]` and each worker host into
+`[worker]` in `inventory.ini`, each worker with its own `worker_name`
+and its own password in `janitor_workers` (the control host registers
+every worker, and each worker host gets only its own entry). A worker
+host runs only janitor-worker, and needs no PostgreSQL or Redis.
+
+What a worker host has to reach, and under which name:
+
+| From | To | Port | For |
+| --- | --- | --- | --- |
+| each worker host | control host, `janitor_domain` | 443 | the runner (`/runner/`), and the git and bzr stores (`/git/`, `/bzr/`) to fetch and push the result branches |
+| each worker host | control host, `janitor_domain` | 80 | the apt repository, which the sbuild chroot reads without TLS |
+| each worker host | control host, `janitor_domain` | 443 | the dependency server (`/ognibuild-dep/`, from `ognibuild_dep_clients` only), with `enable_ognibuild_dep` |
+| each worker host | control host | 3142 | the apt cache, with `enable_apt_cacher_ng` |
+| control host | each worker host, `janitor_worker_address` | 9821 | the runner's checks of the worker; no login, so let only the control host reach it |
+
+The worker sends its login only to the host of its `--base-url`
+(`janitor_external_url`), so the runner hands it the stores under the
+same name (`janitor_runner_vcs_location`): every URL a worker gets has
+`janitor_domain` as its host. With `caddy_self_signed`, each worker host
+trusts the control host's certificate, which the playbook fetches when
+it runs.
+
+## Optional parts
+
+Each is off by default; the variables and their defaults are in
+`group_vars/all.yml`.
+
+- `enable_auto_upload`: janitor-auto-upload signs every successful
+  Debian build with `auto_upload_debsign_keyid` and dputs it to
+  `auto_upload_dput_host`. `enable_auto_upload_target` adds a local
+  test target: a test-only key and an incoming directory on the control
+  host.
+- `enable_ognibuild_dep`: ognibuild's dependency server, for generic
+  builds. `enable_generic_campaign`: a "generic" campaign, which builds
+  a codebase with ognibuild, without a Debian package.
+- `janitor_sbuild_extra_sources`: more apt sources in the sbuild chroot,
+  each with its own key. `janitor_sbuild_chroot_extra_packages`: more
+  packages in it. `janitor_sbuild_build_environment`: environment for
+  every build, such as `DEB_BUILD_OPTIONS: parallel=4`. A change of the
+  chroot's settings remakes it at the next run.
+- `janitor_worker_memory_max`: MemoryMax= of the worker's unit.
+  `janitor_worker_extra_ca_certificates`: CA certificates the worker
+  image trusts.
+- `enable_gitea`: Gitea on the control host at `https://<gitea_domain>/`,
+  with test users and repositories, to try publishing against, and with
+  `gitea_site_login` the site's login. Janitor's published images have
+  Breezy 3.3, which has no Gitea forge: publish can push to Gitea (a
+  publish policy with mode `push`), but not open pull requests there.
+- `enable_garage` with `janitor_logs_location: s3://BUCKET`: the build
+  logs in a local S3 server. A real S3 bucket needs only
+  `janitor_logs_location`, `janitor_s3_endpoint_url` and the key.
+- `enable_tracing`: Jaeger, which every service sends its spans to.
+- `enable_apt_cacher_ng`: an apt cache for the sbuild chroot and the
+  builds in it.
+- `enable_mail_filter` and `enable_mta`: janitor-mail-filter, and a
+  Postfix that delivers only locally and pipes the bot's mail into it.
+- `enable_monitoring`: see below.
+
+`janitor_derived_images` derives a service's image with packages from
+Debian unstable (by default publish with python3-breezy, whose testing
+version fails every forge lookup), as the worker's own derived image
+does.
+
 ## Checking it
 
 As `ansible_user` on the host:
@@ -104,7 +170,12 @@ curl -s -X POST -H 'Content-Type: application/json' http://127.0.0.1:9911/schedu
 With `enable_monitoring: true` and `grafana_admin_password`, the control
 host runs Prometheus, which scrapes the Janitor services' `/metrics`, and
 Grafana with a "Janitor: overview" dashboard that reads PostgreSQL
-directly. Both listen on loopback only:
+directly. Prometheus also scrapes Debian's PostgreSQL, Redis and
+blackbox exporters (the last checks every health page, the workers'
+too), the Postfix exporter with `enable_mta`, Garage and Jaeger when
+they run, a Pushgateway the worker pushes to after each run with
+`enable_pushgateway`, and `prometheus_extra_scrape_configs`. Each
+exporter can be turned off. Prometheus and Grafana listen on loopback only:
 
 ```
 ssh -L 3300:localhost:3300 <ansible_user>@<control host>
@@ -147,7 +218,9 @@ libvirt provider and runs the playbook in it with the fake secrets of
 `ansible/group_vars/vagrant.yml`. The site is then at
 `https://192.0.2.10/`, with a self-signed certificate. The
 `JANITOR_*` variables at the top of the Vagrantfile pick the checkout or
-branch to deploy, pre-built images, and the VM's size and address.
+branch to deploy, pre-built images, the VM's size and address, and
+`JANITOR_EXTRA_VARS_FILE` a YAML file of more variables, for example
+`tests/deploy-test-vars.yml` to turn every optional part on.
 
 The multi-host Vagrantfile splits the same playbook over a control VM
 and two worker VMs:
@@ -158,18 +231,38 @@ VAGRANT_VAGRANTFILE=Vagrantfile.multi-host vagrant up
 
 ## Testing a change
 
-The checks CI runs (`.github/workflows/`) can be run locally. In the top
-folder, with the tools in `.github/requirements-ci.txt`:
+Every static check CI runs is in one script. In the top folder, with
+the tools in `.github/requirements-ci.txt` and the collections:
 
 ```
-yamllint --strict .
-ansible-lint
-ansible-playbook -i tests/render-inventory.ini tests/render.yml -e render_out=$(mktemp -d)
+tests/lint.sh
 ```
 
-`tests/deploy-test.sh [JANITOR_REF]` is CI's test deploy: it boots the
-Debian 13 cloud image in QEMU with KVM, deploys the playbook into it
-over SSH with the latest published images, runs it again (nothing may
-change) and checks every service answers. It needs `/dev/kvm`,
-`qemu-system-x86_64`, about 40 minutes and 25 GB of disk, and throws
-the VM away at the end.
+It runs the SHA pin check of the actions, yamllint, ansible-lint
+(production profile), the syntax check, the inventory, every template
+rendered with every option off and on (`tests/render.yml`), the
+Vagrantfiles, shellcheck, actionlint and zizmor.
+
+`tests/e2e.sh <janitor_domain>`, run on a deployed control host as
+`ansible_user`, checks the instance end to end: it queues a real
+lintian-fixes run and a generic run of a Debian package (with Gitea,
+its copy of sl, after pushing a change lintian-brush fixes), and checks
+the build, the stores, the artifacts, the logs, the diff against the
+control run, the apt archive (`apt-get update` against it in a fresh
+container, with its key), the site and the cupboard, the login through
+Gitea and a review, the change publish pushes into Gitea,
+auto-upload, the dependency server, Prometheus's targets and rules,
+every Grafana dashboard, Jaeger, Garage, the apt cache and the mail
+filter.
+
+Two test deploys run it, both with every optional part on
+(`tests/deploy-test-vars.yml`), both deploying twice (the second run
+must change nothing):
+
+- `tests/deploy-test.sh [JANITOR_REF]` is CI's: it boots the Debian 13
+  cloud image in QEMU with KVM and deploys into it over SSH, the way a
+  real host is deployed. It needs `/dev/kvm`, `qemu-system-x86_64`,
+  about 90 minutes and 30 GB of disk, and throws the VM away at the
+  end.
+- `tests/vagrant-test.sh [LOG_DIR]` does the same with `vagrant up`
+  (ansible_local in the VM), and leaves the VM running.
