@@ -1,8 +1,13 @@
 ---
 # A real deploy: tests/deploy-test.sh boots a fresh Debian 13 VM (KVM on
 # the runner), deploys the playbook into it from the runner over SSH with
-# Janitor's published images, runs it again (it must change nothing) and
-# checks every service answers. About 40 minutes.
+# Janitor's published images and every optional part on
+# (tests/deploy-test-vars.yml), runs it again (it must change nothing),
+# then tests/e2e.sh queues real lintian-fixes and generic runs of a
+# Debian package in the local Gitea and checks every service on the way:
+# build, stores, artifacts, logs, diff, apt archive, site and cupboard,
+# review and publishing, auto-upload, dependency server, monitoring,
+# tracing, S3, apt cache and mail filter. About 90 minutes.
 #
 # Runs on pull requests and pushes to main that touch the playbook, and
 # every Monday against the current head of Janitor's main branch, so a
@@ -42,7 +47,7 @@ jobs:
   deploy:
     name: Deploy into a Debian 13 VM
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,6 +95,12 @@ jobs:
             echo
             echo '```'
             grep -h -A1 '^PLAY RECAP' "$WORK"/logs/deploy.log "$WORK"/logs/rerun.log 2>/dev/null || true
+            echo '```'
+            echo
+            echo "End-to-end checks: $(tail -n 1 "$WORK/logs/e2e.txt" 2>/dev/null || echo 'not run')"
+            echo
+            echo '```'
+            grep -v '^ok' "$WORK/logs/e2e-results.tsv" 2>/dev/null || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 

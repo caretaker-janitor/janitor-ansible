@@ -4,21 +4,22 @@
 # Boots the official Debian 13 cloud image under QEMU with KVM, then runs
 # ansible-playbook from this machine over SSH, the way USAGE.md deploys a
 # real host: every inventory group on the one VM, the test values of
-# ansible/group_vars/vagrant.yml (every optional part on except
-# auto-upload), and the images Janitor publishes for its main branch.
-# Then it runs the playbook again, which must change nothing, and checks
-# the services. The VM is thrown away at the end.
+# ansible/group_vars/vagrant.yml and tests/deploy-test-vars.yml (every
+# optional part on), and the images Janitor publishes for its main
+# branch. Then it runs the playbook again, which must change nothing, and
+# runs tests/e2e.sh in the VM, which queues real runs and checks every
+# service. The VM is thrown away at the end.
 #
 # Usage: tests/deploy-test.sh [JANITOR_REF]   (default: main)
 # Needs: /dev/kvm, qemu-system-x86_64, qemu-img, ssh-keygen, curl,
 # cloud-localds or xorriso, ansible-playbook with the collections in
-# ansible/requirements.yml. About 40 minutes and 25 GB of disk.
+# ansible/requirements.yml. About 90 minutes and 30 GB of disk.
 #
 # Environment (all optional):
 #   WORK        work directory (default: deploy-test-work), removed first
 #   VM_CPUS     default 4
 #   VM_MEMORY   MiB, default 12288
-#   VM_DISK     GiB, default 60 (a thin qcow2 overlay)
+#   VM_DISK     GiB, default 80 (a thin qcow2 overlay)
 #   SSH_PORT    local port forwarded to the VM's SSH, default 2222
 #   JANITOR_REPO  default https://github.com/janitor-team/janitor.git
 #   IMAGE_URL   default the latest Debian 13 genericcloud amd64 image
@@ -29,7 +30,7 @@ top=$(cd "$(dirname "$0")/.." && pwd)
 work=${WORK:-$top/deploy-test-work}
 cpus=${VM_CPUS:-4}
 memory=${VM_MEMORY:-12288}
-disk=${VM_DISK:-60}
+disk=${VM_DISK:-80}
 port=${SSH_PORT:-2222}
 repo=${JANITOR_REPO:-https://github.com/janitor-team/janitor.git}
 image_dir=https://cloud.debian.org/images/cloud/trixie/latest
@@ -148,6 +149,7 @@ EOF
 play() {
   ANSIBLE_CONFIG=$top/ansible/ansible.cfg ANSIBLE_FORCE_COLOR=0 \
     ansible-playbook -i "$work/inventory.ini" "$top/ansible/site.yml" -e @"$work/extra-vars.yml" \
+      -e @"$top/tests/deploy-test-vars.yml" \
     > "logs/$1.log" 2>&1
 }
 recap() { grep -A1 '^PLAY RECAP' "logs/$1.log" | tail -1 | tr -s ' '; }
@@ -160,34 +162,43 @@ log "Deploy again: nothing may change"
 if ! play rerun; then tail -n 60 logs/rerun.log; exit 1; fi
 log "$(recap rerun)"
 rerun_changed=$(recap rerun | grep -o 'changed=[0-9]*' | cut -d= -f2)
+# Janitor's CI publishes images all day: one published between the two
+# runs is pulled and restarts its service. Then a third run must change
+# nothing.
+if [ "$rerun_changed" != 0 ] && grep -A20 'TASK \[janitor_source : Pull the pre-built images\]' logs/rerun.log | grep -q '^changed:'; then
+  log "An image was published between the runs; deploy a third time"
+  if ! play rerun2; then tail -n 60 logs/rerun2.log; exit 1; fi
+  log "$(recap rerun2)"
+  rerun_changed=$(recap rerun2 | grep -o 'changed=[0-9]*' | cut -d= -f2)
+fi
 if [ "$rerun_changed" != 0 ]; then
   grep -E '^changed:' logs/rerun.log >&2 || true
   echo "the second run changed $rerun_changed tasks" >&2
   exit 1
 fi
 
-log "Checking the services"
+log "Checking every service end to end (tests/e2e.sh)"
+scp_vm() {
+  scp -q -o BatchMode=yes -o UserKnownHostsFile="$work/known_hosts" -i "$work/client-key" -P "$port" "$@"
+}
+scp_vm "$top/tests/e2e.sh" janitor@127.0.0.1:e2e.sh
+e2e_rc=0
+ssh_vm "bash e2e.sh $vm_ip" > logs/e2e.txt 2>&1 || e2e_rc=$?
+cat logs/e2e.txt
+scp_vm janitor@127.0.0.1:e2e-results.tsv logs/ || true
 # shellcheck disable=SC2016  # expanded in the VM
-ssh_vm 'set -e
-  export XDG_RUNTIME_DIR=/run/user/$(id -u)
-  failed=$(systemctl --user list-units --state=failed --plain --no-legend "janitor-*")
-  [ -z "$failed" ] || { echo "failed units: $failed"; exit 1; }
-  systemctl --user list-units --plain --no-legend "janitor-*"
-  # The ports of janitor_health_urls, for the services vagrant.yml turns on.
-  for port in 9923 9929 9920 9914 9911 9912 8080 8081 9934 9821; do
-    curl -fsS -o /dev/null "http://127.0.0.1:$port/health" || { echo "no health on port $port"; exit 1; }
-  done
-  curl -fsSk -o /dev/null https://'"$vm_ip"'/ || { echo "the site does not answer through Caddy"; exit 1; }
-  curl -fsS -o /dev/null http://127.0.0.1:9090/-/ready || { echo "Prometheus not ready"; exit 1; }
-  curl -fsS -o /dev/null http://127.0.0.1:3300/api/health || { echo "Grafana not healthy"; exit 1; }
-  echo "janitor checkout: $(git -C ~/janitor rev-parse HEAD)"
-  podman images --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.Created}}" | sort' | tee logs/services.txt
+ssh_vm 'echo "janitor checkout: $(git -C ~/janitor rev-parse HEAD)"
+  podman images --format "{{.Repository}}:{{.Tag}} {{.ID}} {{.Created}}" | sort' > logs/images.txt 2>&1 || true
 
 log "Collecting the logs"
 # shellcheck disable=SC2016  # expanded in the VM
 ssh_vm 'export XDG_RUNTIME_DIR=/run/user/$(id -u)
-  for u in $(systemctl --user list-units --plain --no-legend "janitor-*" | cut -d" " -f1); do
+  for u in $(systemctl --user list-units --plain --no-legend --all "janitor-*" "gitea*" "garage*" "jaeger*" "prometheus*" "grafana*" | cut -d" " -f1); do
     echo "== $u"; journalctl --user -u "$u" -n 100 --no-pager
   done' > logs/journal.txt 2>&1 || true
 
-log "PASS: Janitor $sha deployed, the rerun changed nothing, every service answers"
+if [ "$e2e_rc" != 0 ]; then
+  echo "tests/e2e.sh failed (logs/e2e.txt)" >&2
+  exit 1
+fi
+log "PASS: Janitor $sha deployed, the rerun changed nothing, every end-to-end check passed"

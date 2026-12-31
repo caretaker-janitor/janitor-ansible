@@ -1,8 +1,10 @@
 ---
-# Fast checks on every push and pull request (about 2 minutes): the YAML,
-# ansible-lint, the playbook's syntax and inventory, every template
-# rendered with all options off and on, the Vagrantfiles and the shell
-# scripts. Nothing is deployed here: deploy-test.yml does that.
+# Fast checks on every push and pull request (about 3 minutes), all in
+# tests/lint.sh: every action pinned by commit SHA, yamllint,
+# ansible-lint (production profile), the playbook's syntax and inventory,
+# every template rendered with all options off and on, the Vagrantfiles,
+# shellcheck, actionlint and zizmor. Nothing is deployed here:
+# deploy-test.yml does that.
 name: Lint
 
 "on":
@@ -38,36 +40,6 @@ jobs:
           python -m pip install -r .github/requirements-ci.txt
           ansible-galaxy collection install -r ansible/requirements.yml
 
-      - name: Every action is pinned by commit SHA
-        run: |
-          if grep -rnE '^\s*(- )?uses:' .github/workflows | grep -vE '@[0-9a-f]{40} # v[0-9]'; then
-            echo "Pin each action above as owner/repo@<40-hex SHA> # vX.Y.Z" >&2
-            exit 1
-          fi
-
-      - name: yamllint
-        run: yamllint --strict .
-
-      - name: ansible-lint
-        run: ansible-lint
-
-      - name: Syntax check and inventory
-        working-directory: ansible
-        run: |
-          ansible-playbook --syntax-check site.yml
-          ansible-inventory --graph
-
-      - name: Render every template, options off and on
-        run: |
-          for scenario in default all-on; do
-            out=$(mktemp -d)
-            extra=()
-            if [ "$scenario" = all-on ]; then extra=(-e @tests/render-all-on.yml); fi
-            ansible-playbook -i tests/render-inventory.ini tests/render.yml -e "render_out=$out" "${extra[@]}"
-          done
-
-      - name: Vagrantfiles parse
-        run: for f in Vagrantfile Vagrantfile.multi-host; do ruby -c "$f"; done
-
-      - name: shellcheck
-        run: shellcheck tests/*.sh
+      - name: Every static check (tests/lint.sh)
+        # Also run by hand before a push: the same script, the same tools.
+        run: tests/lint.sh
