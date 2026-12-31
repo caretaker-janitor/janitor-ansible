@@ -17,3 +17,7 @@ janitor_quadlet_sbuild_apt_dir: "{{ janitor_home }}/sbuild-apt"
 janitor_quadlet_sbuild_apt_files: >-
   {{ janitor_sbuild_extra_sources | map(attribute='name') | map('regex_replace', '^', 'janitor-')
      | map('regex_replace', '$', '.sources') | list }}
+# The derived image of each service in janitor_derived_images (roles/janitor_source).
+janitor_quadlet_image_of: >-
+  {{ dict(janitor_derived_images | list
+          | zip(janitor_derived_images | list | map('regex_replace', '^(.*)$', 'localhost/janitor-\1-custom:latest'))) }}

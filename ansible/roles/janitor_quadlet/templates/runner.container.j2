@@ -4,7 +4,7 @@ Description=Janitor runner
 After=janitor-git_store.service janitor-bzr_store.service
 
 [Container]
-Image=ghcr.io/jelmer/janitor/runner:latest
+Image={{ janitor_quadlet_image_of.runner | default('ghcr.io/jelmer/janitor/runner:latest') }}
 ContainerName=janitor-runner
 Network=host
 # The image's ENTRYPOINT already sets the port and address, so replace it.

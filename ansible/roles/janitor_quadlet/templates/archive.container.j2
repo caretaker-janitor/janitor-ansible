@@ -3,7 +3,7 @@
 Description=Janitor archive
 
 [Container]
-Image=ghcr.io/jelmer/janitor/archive:latest
+Image={{ janitor_quadlet_image_of.archive | default('ghcr.io/jelmer/janitor/archive:latest') }}
 ContainerName=janitor-archive
 Network=host
 # The image's ENTRYPOINT already sets the port and address, so replace it.

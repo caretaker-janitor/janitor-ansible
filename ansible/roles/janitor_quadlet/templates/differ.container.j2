@@ -3,7 +3,7 @@
 Description=Janitor differ
 
 [Container]
-Image=ghcr.io/jelmer/janitor/differ:latest
+Image={{ janitor_quadlet_image_of.differ | default('ghcr.io/jelmer/janitor/differ:latest') }}
 ContainerName=janitor-differ
 Network=host
 # The image's ENTRYPOINT already sets the port and address, so replace it.

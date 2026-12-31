@@ -4,7 +4,7 @@ Description=Janitor site
 After=janitor-runner.service janitor-publish.service janitor-archive.service janitor-differ.service
 
 [Container]
-Image=ghcr.io/jelmer/janitor/site:latest
+Image={{ janitor_quadlet_image_of.site | default('ghcr.io/jelmer/janitor/site:latest') }}
 ContainerName=janitor-site
 Network=host
 # The image's ENTRYPOINT already sets the port and address, so replace it.

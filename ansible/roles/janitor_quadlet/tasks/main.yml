@@ -75,7 +75,9 @@
   args:
     executable: /bin/bash
   vars:
-    janitor_image: "{{ janitor_worker_image if item == 'worker' else 'ghcr.io/jelmer/janitor/' + item + ':latest' }}"
+    janitor_image: >-
+      {{ janitor_worker_image if item == 'worker'
+         else janitor_quadlet_image_of[item] | default('ghcr.io/jelmer/janitor/' + item + ':latest') }}
   register: janitor_quadlet_stale
   changed_when: false
   loop: "{{ janitor_services }}"

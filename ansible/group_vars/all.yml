@@ -150,6 +150,18 @@ use_prebuilt_images: false
 janitor_prebuilt_image_of:
   cupboard: site
 
+# Services whose image the playbook derives from Janitor's, with packages
+# from Debian unstable: {service: [package, ...]}. An apt pin keeps every
+# other package on the image's own release. The unit then runs
+# localhost/janitor-<service>-custom:latest, rebuilt when the image it is
+# built on changes. The worker has its own derived image (below).
+# python3-breezy for publish: Breezy 3.3.22, which Debian testing and so
+# Janitor's images have, fails every forge lookup with launchpadlib 2.3,
+# so the publisher stops at its first loop. 3.3.26 in unstable has the
+# fix. Set {} once the published publish image has it.
+janitor_derived_images:
+  publish: [python3-breezy]
+
 # The largest request git_store accepts, in bytes (0: no limit), and so
 # the largest push of a worker's result branch. Empty: git_store's own
 # default, 1 GiB.

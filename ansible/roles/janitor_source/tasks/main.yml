@@ -132,6 +132,56 @@
     mode: "0755"
   when: "'worker' in janitor_services"
 
+- name: Create the directories of the services' derived images
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/janitor-{{ item.key }}-image"
+    state: directory
+    owner: "{{ ansible_user }}"
+    mode: "0755"
+  loop: "{{ janitor_derived_images | dict2items | selectattr('key', 'in', janitor_services) | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Write the Containerfile of each service's derived image
+  ansible.builtin.copy:
+    dest: "/home/{{ ansible_user }}/janitor-{{ item.key }}-image/Containerfile"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+    content: |
+      FROM ghcr.io/jelmer/janitor/{{ item.key }}:latest
+      RUN printf '%s\n' 'Types: deb' 'URIs: http://deb.debian.org/debian' 'Suites: unstable' \
+           'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.pgp' \
+           > /etc/apt/sources.list.d/janitor-unstable.sources \
+       && printf '%s\n' 'Package: *' 'Pin: release a=unstable' 'Pin-Priority: -1' '' \
+           'Package: {{ item.value | join(' ') }}' 'Pin: release a=unstable' 'Pin-Priority: 990' \
+           > /etc/apt/preferences.d/janitor-unstable \
+       && apt-get update && apt-get install -y --no-install-recommends {{ item.value | join(' ') }} \
+       && apt-get clean && rm -rf /var/lib/apt/lists/*
+  loop: "{{ janitor_derived_images | dict2items | selectattr('key', 'in', janitor_services) | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+  register: janitor_source_derived_containerfile
+
+- name: Build each service's derived image when missing, changed or built on an older image
+  become: true
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.shell: |
+    set -euo pipefail
+    base=$(podman images --quiet --no-trunc ghcr.io/jelmer/janitor/{{ item.item.key }}:latest)
+    ref=localhost/janitor-{{ item.item.key }}-custom:latest
+    built_on=$(podman image inspect "$ref" 2>/dev/null | jq -r '.[0].Labels["janitor.base-image"] // ""' || true)
+    if [ "{{ item.changed }}" = True ] || [ "$built_on" != "$base" ]; then
+      podman build --pull=never --label janitor.base-image="$base" -t "$ref" /home/{{ ansible_user }}/janitor-{{ item.item.key }}-image
+      echo BUILT
+    fi
+  args:
+    executable: /bin/bash
+  register: janitor_source_derived_build
+  changed_when: "'BUILT' in janitor_source_derived_build.stdout"
+  loop: "{{ janitor_source_derived_containerfile.results }}"
+  loop_control:
+    label: "{{ item.item.key }}"
+
 - name: Write the derived worker image's Containerfile
   # As Janitor's docs/containers.md, "Custom worker tooling", describes.
   ansible.builtin.copy:

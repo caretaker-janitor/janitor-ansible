@@ -3,7 +3,7 @@
 Description=Janitor ognibuild dependency server
 
 [Container]
-Image=ghcr.io/jelmer/janitor/ognibuild_dep:latest
+Image={{ janitor_quadlet_image_of.ognibuild_dep | default('ghcr.io/jelmer/janitor/ognibuild_dep:latest') }}
 ContainerName=janitor-ognibuild_dep
 Network=host
 # The image's ENTRYPOINT already sets the port and address, so replace it.

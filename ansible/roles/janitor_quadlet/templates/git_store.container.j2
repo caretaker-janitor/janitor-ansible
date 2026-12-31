@@ -3,7 +3,7 @@
 Description=Janitor git store
 
 [Container]
-Image=ghcr.io/jelmer/janitor/git_store:latest
+Image={{ janitor_quadlet_image_of.git_store | default('ghcr.io/jelmer/janitor/git_store:latest') }}
 ContainerName=janitor-git_store
 Network=host
 # The image's ENTRYPOINT already sets the port and address, so replace it.
