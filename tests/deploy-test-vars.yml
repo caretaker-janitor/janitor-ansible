@@ -18,3 +18,12 @@ enable_tracing: true
 enable_apt_cacher_ng: true
 # The worker pushes its metrics to a Pushgateway after each run.
 enable_pushgateway: true
+# A "push" publish policy too: Janitor's images have Breezy 3.3, which has
+# no Gitea forge, so the test publishes to Gitea by pushing.
+janitor_publish_policies:
+  propose:
+    main: {mode: propose}
+  build-only:
+    main: {mode: build-only}
+  push:
+    main: {mode: push}

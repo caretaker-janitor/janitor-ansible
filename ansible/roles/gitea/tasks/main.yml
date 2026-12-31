@@ -196,6 +196,26 @@
     label: "{{ item.name }}"
   when: gitea_test_org | length > 0
 
+- name: Let the bot push to the test repositories
+  # For a publish policy with mode push. Janitor's published images have
+  # no Gitea forge, so publish cannot open pull requests here.
+  ansible.builtin.uri:
+    url: "http://{{ janitor_listen_address }}:{{ gitea_http_port }}/api/v1/repos/{{ gitea_test_org }}/{{ item.name }}/collaborators/{{ gitea_bot_user }}"
+    method: PUT
+    headers:
+      Authorization: "token {{ gitea_secrets[gitea_test_users[0] + '.token'] }}"
+    body_format: json
+    body:
+      permission: write
+    status_code: [204]
+  # Gitea answers 204 whether or not the bot was a collaborator already.
+  changed_when: false
+  loop: "{{ gitea_test_repos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: gitea_test_org | length > 0
+  no_log: true
+
 - name: Check for the site's OAuth2 application
   ansible.builtin.stat:
     path: "{{ gitea_home }}/secrets/oauth2-site.json"
