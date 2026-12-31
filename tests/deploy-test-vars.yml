@@ -1,0 +1,11 @@
+---
+# Extra variables for the test deploy (tests/deploy-test.sh, and
+# JANITOR_EXTRA_VARS_FILE=tests/deploy-test-vars.yml for Vagrant): on top
+# of group_vars/vagrant.yml, every optional part of the playbook on, so
+# the end-to-end checks (tests/e2e.sh) cover every service.
+janitor_worker_memory_max: 10G
+janitor_sbuild_build_environment:
+  DEB_BUILD_OPTIONS: parallel=4
+janitor_sbuild_chroot_extra_packages: [adduser]
+# Any PEM file on the controller does: a CA every Debian host has.
+janitor_worker_extra_ca_certificates: [/usr/share/ca-certificates/mozilla/ISRG_Root_X1.crt]

@@ -15,6 +15,9 @@ VM_IP = ENV.fetch("JANITOR_VM_IP", "192.0.2.10")
 JANITOR_SOURCE = ENV.fetch("JANITOR_SOURCE", "")
 JANITOR_REPO = ENV.fetch("JANITOR_REPO", "https://github.com/janitor-team/janitor.git")
 JANITOR_BRANCH = ENV.fetch("JANITOR_BRANCH", "main")
+# A YAML file of more variables, relative to this directory, for example
+# tests/deploy-test-vars.yml (every optional part on), or empty.
+JANITOR_EXTRA_VARS_FILE = ENV.fetch("JANITOR_EXTRA_VARS_FILE", "")
 
 Vagrant.configure("2") do |config|
   # trixie, the release the playbook targets.
@@ -56,6 +59,7 @@ Vagrant.configure("2") do |config|
       "control" => ["default"],
       "worker" => ["default"],
     }
+    ansible.raw_arguments = ["--extra-vars", "@/vagrant/#{JANITOR_EXTRA_VARS_FILE}"] unless JANITOR_EXTRA_VARS_FILE.empty?
     ansible.extra_vars = {
       ansible_user: "vagrant",
       use_prebuilt_images: USE_PREBUILT,
