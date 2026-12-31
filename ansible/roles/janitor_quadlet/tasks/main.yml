@@ -133,13 +133,13 @@
     - "'publish' in janitor_services"
     - policy_now | list | sort != item.value | list | sort or policy_now | combine(item.value, recursive=true) != policy_now
 
-# The worker's build session image, made inside the worker container.
+# The worker's build session image, made in a container of its own.
 - name: Cache the build session image
   become: true
   become_user: "{{ ansible_user }}"
   environment:
     XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[ansible_user][1] }}"
-  ansible.builtin.command: podman exec janitor-worker ogni cache-env {{ janitor_distribution }}
+  ansible.builtin.command: "{{ janitor_quadlet_build_image_run }} --entrypoint ogni {{ janitor_worker_image }} cache-env {{ janitor_distribution }}"
   register: janitor_quadlet_ogni_cache_env
   # ogni reports on stderr.
   changed_when: "'Successfully cached' in janitor_quadlet_ogni_cache_env.stderr"
@@ -174,7 +174,8 @@
   become_user: "{{ ansible_user }}"
   environment:
     XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[ansible_user][1] }}"
-  ansible.builtin.command: podman exec janitor-worker sh -c "{{ janitor_quadlet_sbuild_chroot_build }}"
+  ansible.builtin.command: >-
+    {{ janitor_quadlet_build_image_run }} --entrypoint sh {{ janitor_worker_image }} -c "{{ janitor_quadlet_sbuild_chroot_build }}"
   changed_when: true
   when: "'worker' in janitor_services and (not janitor_quadlet_chroot_tarball.stat.exists or janitor_quadlet_chroot_remake.stat.exists)"
 

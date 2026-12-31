@@ -17,6 +17,20 @@ janitor_quadlet_sbuild_apt_dir: "{{ janitor_home }}/sbuild-apt"
 janitor_quadlet_sbuild_apt_files: >-
   {{ janitor_sbuild_extra_sources | map(attribute='name') | map('regex_replace', '^', 'janitor-')
      | map('regex_replace', '$', '.sources') | list }}
+# The build images are made in a container of their own from the worker
+# image, with the worker's capabilities and mounts, so a restart of the
+# worker does not kill a remake half-way. --replace removes one left over.
+# Followed by --entrypoint, the image and its arguments.
+janitor_quadlet_build_image_run: >-
+  podman run --rm --replace --init --name janitor-sbuild-chroot --network host
+  --cap-add SYS_ADMIN,SYS_CHROOT,SETUID,SETGID --security-opt unmask=/proc/*
+  -v {{ janitor_home }}/data/sbuild:/root/.cache/sbuild:rw
+  -v {{ janitor_home }}/data/ognibuild:/root/.cache/ognibuild:rw
+  -v {{ janitor_quadlet_sbuild_apt_dir }}:/etc/janitor/sbuild-apt:ro
+  {{ janitor_quadlet_build_image_ca }}
+# The worker's CA bundle mount, if it has one.
+janitor_quadlet_build_image_ca: >-
+  {{ '-v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro' if caddy_self_signed else '' }}
 # The derived image of each service in janitor_derived_images (roles/janitor_source).
 janitor_quadlet_image_of: >-
   {{ dict(janitor_derived_images | list
