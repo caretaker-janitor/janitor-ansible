@@ -237,6 +237,11 @@
            > /etc/apt/preferences.d/janitor-unstable
       {% endif %}
       RUN apt-get update && apt-get install -y --no-install-recommends {{ (['ognibuild'] + janitor_worker_extra_packages) | join(' ') }} && apt-get clean
+      {% if janitor_worker_remote_apt_workaround %}
+      RUN f=/usr/lib/python3/dist-packages/breezy/plugins/debian/apt_repo.py \
+       && if grep -q '^        shutil.rmtree(self._rootdir)$' "$f"; then \
+            sed -i 's/^        shutil.rmtree(self._rootdir)$/        shutil.rmtree(self._rootdir, ignore_errors=True)/' "$f"; fi
+      {% endif %}
       {% if janitor_worker_extra_ca_certificates | length > 0 %}
       COPY ca/ /usr/local/share/ca-certificates/janitor-extra/
       RUN update-ca-certificates

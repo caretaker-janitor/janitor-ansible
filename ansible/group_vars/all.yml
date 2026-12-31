@@ -233,6 +233,14 @@ janitor_worker_extra_packages: []
 # testing.
 janitor_worker_unstable_packages: [lintian-brush, debian-codemods]
 janitor_worker_image: localhost/janitor-worker-custom:latest
+# brz-debian 2.8.81, which the worker image has, enters its RemoteApt
+# twice, and the second exit removes a directory the first already
+# removed, so the worker panics on every Debian build that reads an apt
+# repository (https://bugs.debian.org/1157669, fixed upstream in
+# breezy-debian but not yet in Debian). The derived image then makes that
+# removal tolerate a missing directory, and changes nothing once the
+# installed file is fixed. Set false when the worker image has the fix.
+janitor_worker_remote_apt_workaround: true
 # CA certificates (PEM files on the machine running ansible-playbook) the
 # derived worker image trusts, for example a private forge's or mirror's.
 # A change rebuilds the image.
