@@ -104,8 +104,10 @@
   ansible.builtin.shell: |
     set -eu
     ref=ghcr.io/jelmer/janitor/{{ item }}:latest
+    from=ghcr.io/jelmer/janitor/{{ janitor_prebuilt_image_of[item] | default(item) }}:latest
     before=$(podman images --quiet --no-trunc "$ref")
-    podman pull --quiet "$ref" >/dev/null
+    podman pull --quiet "$from" >/dev/null
+    if [ "$from" != "$ref" ]; then podman tag "$from" "$ref"; fi
     after=$(podman images --quiet --no-trunc "$ref")
     test "$before" = "$after" || echo IMAGE_UPDATED
   args:

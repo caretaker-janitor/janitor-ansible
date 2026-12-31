@@ -142,6 +142,13 @@ janitor_ssh_dir: "/home/{{ ansible_user }}/.config/janitor-ssh"
 # true: pull ghcr.io/jelmer/janitor/<name>:latest instead of building
 # janitor_branch.
 use_prebuilt_images: false
+# With use_prebuilt_images, the services Janitor publishes no image of
+# their own for, and the published image that has their program. The
+# playbook pulls that one and tags it with the service's name. Janitor's
+# CI builds the cupboard image but it cannot be pulled, and the site
+# image, built from the same Python package, has janitor-cupboard.
+janitor_prebuilt_image_of:
+  cupboard: site
 
 # The largest request git_store accepts, in bytes (0: no limit), and so
 # the largest push of a worker's result branch. Empty: git_store's own
