@@ -1,0 +1,18 @@
+---
+# yamllint settings for CI (.github/workflows/lint.yml), with the rules
+# ansible-lint asks yamllint for. Some shell lines in tasks are long.
+extends: default
+rules:
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: false
+  braces:
+    max-spaces-inside: 1
+  line-length:
+    max: 160
+  octal-values:
+    forbid-implicit-octal: true
+    forbid-explicit-octal: true
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false

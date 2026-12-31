@@ -1,0 +1,29 @@
+---
+# Extra vars for render.yml: every optional part of the playbook on.
+caddy_self_signed: true
+breezy_github_token: render-only
+oauth_client_id: render-only
+oauth_client_secret: render-only
+oauth_base_url: https://login.example.org/
+oauth_qa_reviewer_group: qa
+oauth_admin_group: admins
+enable_auto_upload: true
+auto_upload_dput_host: example
+auto_upload_debsign_keyid: 0123456789ABCDEF0123456789ABCDEF01234567
+enable_ognibuild_dep: true
+enable_generic_campaign: true
+enable_monitoring: true
+grafana_admin_password: render-only
+janitor_worker_extra_packages: [lintian-brush, debian-codemods]
+janitor_git_store_client_max_size: "2147483648"
+janitor_distribution_components: main contrib
+janitor_sbuild_extra_sources:
+  - name: experimental
+    uris: http://deb.debian.org/debian
+    suites: experimental
+    components: main
+    key: "{{ render_out }}/example.asc"
+janitor_config_extra: |
+  campaign {
+    name: "render-extra"
+  }

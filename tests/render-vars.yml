@@ -1,0 +1,10 @@
+---
+# The values render.yml needs on top of ../ansible/group_vars/all.yml.
+ansible_user: render
+janitor_domain: janitor.example.org
+janitor_github_org: example
+janitor_db_password: render-only
+worker_password: render-only
+breezy_whoami: "Render Test <render@example.invalid>"
+# Only used with enable_monitoring, but grafana.env.j2 is rendered either way.
+grafana_admin_password: render-only

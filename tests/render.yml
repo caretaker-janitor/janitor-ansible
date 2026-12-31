@@ -1,0 +1,117 @@
+---
+# Renders every template of the playbook on the local machine, without
+# touching it, and parses the YAML and JSON results. CI runs it twice:
+#   ansible-playbook -i tests/render-inventory.ini tests/render.yml -e render_out=DIR
+#   ... -e @tests/render-all-on.yml (every optional part on)
+- name: Render every template with the playbook's variables
+  hosts: janitor
+  gather_facts: false
+  vars:
+    render_roles: "{{ playbook_dir }}/../ansible/roles"
+    # janitor-extra.sources.j2 renders one entry of janitor_sbuild_extra_sources.
+    render_source: >-
+      {{ janitor_sbuild_extra_sources[0] if janitor_sbuild_extra_sources | length > 0 else
+         {'name': 'example', 'uris': 'http://deb.debian.org/debian', 'suites': 'experimental',
+          'components': 'main', 'key': render_out ~ '/example.asc'} }}
+  tasks:
+    - name: Find each role's vars
+      ansible.builtin.find:
+        paths: "{{ render_roles }}"
+        patterns: main.yml
+        recurse: true
+      register: render_role_vars
+
+    # As host variables, as group_vars are, so hostvars[host] sees them too.
+    - name: Load the playbook's variables, each role's vars, then the render values
+      ansible.builtin.include_vars:
+        file: "{{ item }}"
+      loop: >-
+        {{ ['../ansible/group_vars/all.yml']
+           + render_role_vars.files | map(attribute='path') | select('search', '/vars/main[.]yml$') | sort
+           + ['render-vars.yml'] }}
+
+    - name: Check render_out is set
+      ansible.builtin.assert:
+        that:
+          - render_out is defined
+          - render_out is match('^/')
+        fail_msg: Pass -e render_out=/an/empty/directory.
+        quiet: true
+
+    - name: Write a placeholder key file for the extra apt source
+      # Only its lines are rendered: it is never given to apt.
+      ansible.builtin.copy:
+        dest: "{{ render_out }}/example.asc"
+        mode: "0644"
+        content: |
+          -----BEGIN PGP PUBLIC KEY BLOCK-----
+
+          placeholder
+          -----END PGP PUBLIC KEY BLOCK-----
+
+    - name: Find the templates
+      ansible.builtin.find:
+        paths: "{{ render_roles }}"
+        patterns: "*.j2"
+        recurse: true
+      register: render_templates
+
+    - name: Create the output directories
+      ansible.builtin.file:
+        path: "{{ render_out }}/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ render_templates.files | map(attribute='path') | map('relpath', render_roles) | map('dirname') | unique | list }}"
+
+    - name: Render each template
+      # common.j2 is only included by the units.
+      ansible.builtin.template:
+        src: "{{ item }}"
+        dest: "{{ render_out }}/{{ item | relpath(render_roles) | regex_replace('[.]j2$', '') }}"
+        mode: "0644"
+      loop: "{{ render_templates.files | map(attribute='path') | reject('search', '/common[.]j2$') | sort }}"
+      vars:
+        breezy_service: runner
+        source: "{{ render_source }}"
+
+    - name: Render the runner's janitor.conf
+      ansible.builtin.template:
+        src: "{{ render_roles }}/janitor_config/templates/janitor.conf.j2"
+        dest: "{{ render_out }}/janitor_config/templates/janitor-runner.conf"
+        mode: "0644"
+      vars:
+        janitor_conf_for_runner: true
+      when: (render_roles ~ '/janitor_config/templates/janitor.conf.j2') is file
+
+    - name: Render authentication.conf for each service that uses Breezy
+      ansible.builtin.template:
+        src: "{{ render_roles }}/janitor_config/templates/authentication.conf.j2"
+        dest: "{{ render_out }}/janitor_config/templates/authentication-{{ breezy_service }}.conf"
+        mode: "0644"
+      loop: "{{ janitor_breezy_services }}"
+      loop_control:
+        loop_var: breezy_service
+      when: (render_roles ~ '/janitor_config/templates/authentication.conf.j2') is file
+
+    - name: Find the rendered YAML and JSON files
+      ansible.builtin.find:
+        paths: "{{ render_out }}"
+        patterns: ["*.yml", "*.yaml", "*.json"]
+        recurse: true
+      register: render_parsed
+
+    - name: Find the playbook's own JSON files
+      ansible.builtin.find:
+        paths: "{{ render_roles }}"
+        patterns: "*.json"
+        recurse: true
+      register: render_json
+
+    - name: Check each of them parses
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.file', item) | from_json if item is search('[.]json$')
+             else lookup('ansible.builtin.file', item) | from_yaml) is mapping
+        fail_msg: "{{ item }} does not parse."
+        quiet: true
+      loop: "{{ (render_parsed.files + render_json.files) | map(attribute='path') | sort }}"

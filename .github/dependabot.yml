@@ -1,0 +1,25 @@
+---
+# Weekly pull requests that update the pinned actions (by commit SHA, with
+# the version in a comment) and the CI tools in requirements-ci.txt.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # A release gets a week before its pull request, for a bad one to be pulled.
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: weekly
+    # A release gets a week before its pull request, for a bad one to be pulled.
+    cooldown:
+      default-days: 7
+    groups:
+      ci-tools:
+        patterns: ["*"]

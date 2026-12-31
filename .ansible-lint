@@ -1,0 +1,7 @@
+---
+# ansible-lint settings for CI (.github/workflows/lint.yml).
+profile: production
+# CI installs the collections in ansible/requirements.yml first.
+offline: true
+exclude_paths:
+  - .github/

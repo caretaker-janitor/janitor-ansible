@@ -1,0 +1,102 @@
+---
+# A real deploy: tests/deploy-test.sh boots a fresh Debian 13 VM (KVM on
+# the runner), deploys the playbook into it from the runner over SSH with
+# Janitor's published images, runs it again (it must change nothing) and
+# checks every service answers. About 40 minutes.
+#
+# Runs on pull requests and pushes to main that touch the playbook, and
+# every Monday against the current head of Janitor's main branch, so a
+# change upstream that breaks the playbook shows up within a week.
+name: Deploy test
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - "ansible/**"
+      - "tests/**"
+      - ".github/workflows/deploy-test.yml"
+      - ".github/requirements-ci.txt"
+  pull_request:
+    paths:
+      - "ansible/**"
+      - "tests/**"
+      - ".github/workflows/deploy-test.yml"
+      - ".github/requirements-ci.txt"
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      janitor_ref:
+        description: Janitor branch or full commit SHA to deploy
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: Deploy into a Debian 13 VM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install the tools and the collections
+        run: |
+          python -m pip install -r .github/requirements-ci.txt
+          ansible-galaxy collection install -r ansible/requirements.yml
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+
+      - name: Let the runner user use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Free disk space for the VM
+        # The VM's disk grows to about 25 GB. These preinstalled toolchains are not used here.
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/share/swift
+          df -h /
+
+      - name: Deploy and check
+        env:
+          WORK: ${{ runner.temp }}/deploy-test
+          JANITOR_REF: ${{ inputs.janitor_ref || 'main' }}
+        run: tests/deploy-test.sh "$JANITOR_REF"
+
+      - name: Summary
+        if: always()
+        env:
+          WORK: ${{ runner.temp }}/deploy-test
+        run: |
+          {
+            echo "Janitor commit: $(cat "$WORK/janitor-commit" 2>/dev/null || echo unknown)"
+            echo
+            echo '```'
+            grep -h -A1 '^PLAY RECAP' "$WORK"/logs/deploy.log "$WORK"/logs/rerun.log 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-test-logs
+          path: ${{ runner.temp }}/deploy-test/logs/
+          retention-days: 14
