@@ -98,7 +98,9 @@ prometheus_port: 9090
 prometheus_retention: 15d
 # The services scraped on their health URL's host and port. The workers
 # get a job of their own.
-prometheus_jobs: "{{ janitor_services | reject('equalto', 'worker') | list }}"
+# The dependency server has no /metrics: the blackbox exporter checks
+# its health page instead.
+prometheus_jobs: "{{ janitor_services | reject('in', ['worker', 'ognibuild_dep']) | list }}"
 # Each service's Prometheus job name: the names the Janitor checkout's
 # examples/janitor.rules expects, which Prometheus loads. A service
 # missing here gets janitor.<service>.
