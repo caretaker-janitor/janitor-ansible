@@ -89,8 +89,20 @@
 - name: Flush handlers
   ansible.builtin.meta: flush_handlers
 
+- name: Pull the Prometheus and Grafana images before their units start
+  # A slow first pull would otherwise run into the unit's start timeout.
+  become: true
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.shell: >-
+    podman image exists {{ item }} || { podman pull --quiet {{ item }} > /dev/null && echo PULLED; }
+  register: monitoring_image_pull
+  changed_when: "'PULLED' in monitoring_image_pull.stdout"
+  until: monitoring_image_pull.rc == 0
+  retries: 3
+  delay: 10
+  loop: ["{{ prometheus_image }}", "{{ grafana_image }}"]
+
 - name: Start Prometheus and Grafana
-  # The first start pulls the images.
   become: true
   become_user: "{{ ansible_user }}"
   environment:
@@ -107,8 +119,9 @@
     url: "{{ item }}"
   register: monitoring_health
   until: monitoring_health.status == 200
-  retries: 30
-  delay: 2
+  # Grafana's first start sets up its database.
+  retries: 60
+  delay: 3
   loop:
     - "http://{{ janitor_listen_address }}:{{ prometheus_port }}/-/ready"
     - "http://{{ janitor_listen_address }}:{{ grafana_port }}/api/health"
