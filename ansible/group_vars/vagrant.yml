@@ -55,3 +55,7 @@ enable_mail_filter: true
 enable_mta: true
 mta_domains: ["{{ gitea_domain }}"]
 mta_mail_filter_recipients: ["{{ gitea_bot_user }}"]
+
+# The test VMs' addresses are in 192.0.2.0/24 (the Vagrantfiles), which is
+# not a private range: let them use the dependency server too.
+ognibuild_dep_clients: [private_ranges, 192.0.2.0/24]
