@@ -138,8 +138,16 @@
         that:
           - prometheus_extra_scrape_configs | map(attribute='job_name', default='') | select('equalto', '') | list | length == 0
           - prometheus_extra_scrape_configs | map(attribute='job_name') | unique | length == prometheus_extra_scrape_configs | length
-        fail_msg: Each entry of prometheus_extra_scrape_configs needs a job_name of its own.
+          - prometheus_extra_scrape_configs | map(attribute='job_name') | intersect(own_jobs) | length == 0
+        fail_msg: >-
+          Each entry of prometheus_extra_scrape_configs needs a job_name of
+          its own, and none of the playbook's: {{ own_jobs | join(', ') }}.
         quiet: true
+      vars:
+        own_jobs: >-
+          {{ prometheus_job_names.values() | list
+             + ['janitor.auto_upload', 'prometheus', 'grafana', 'caddy', 'node', 'health', 'worker', 'ognibuild_dep',
+                'apt_cacher_ng', 'garage', 'jaeger', 'postgres', 'redis', 'postfix', 'blackbox', 'pushgateway'] }}
       when: enable_monitoring | bool
 
     - name: Check monitoring has a Grafana admin password
@@ -177,6 +185,8 @@
       when: enable_mail_filter | bool
     - role: mta
       when: enable_mta | bool
+    # The node exporter and the unit states, on every host.
+    - host_metrics
     - role: monitoring
       when: enable_monitoring | bool
 
@@ -188,3 +198,4 @@
     - janitor_source
     - janitor_config
     - janitor_quadlet
+    - host_metrics

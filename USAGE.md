@@ -169,26 +169,69 @@ curl -s -X POST -H 'Content-Type: application/json' http://127.0.0.1:9911/schedu
 
 With `enable_monitoring: true` and `grafana_admin_password`, the control
 host runs Prometheus, which scrapes the Janitor services' `/metrics`, and
-Grafana with a "Janitor: overview" dashboard that reads PostgreSQL
-directly. Prometheus also scrapes Debian's PostgreSQL, Redis and
-blackbox exporters (the last checks every health page, the workers'
-too), the Postfix exporter with `enable_mta`, Garage and Jaeger when
-they run, a Pushgateway the worker pushes to after each run with
+Grafana. Prometheus also scrapes itself, Grafana, Caddy's request
+metrics, the node exporter on every host (with each host's unit states,
+below), Debian's PostgreSQL, Redis and blackbox exporters (the last
+checks every health page, the workers' too), the Postfix exporter with
+`enable_mta`, Garage and Jaeger when they run, a
+Pushgateway the worker pushes to after each run with
 `enable_pushgateway`, and `prometheus_extra_scrape_configs`. Each
-exporter can be turned off. Prometheus and Grafana listen on loopback only:
+exporter can be turned off. Prometheus and Grafana listen on loopback
+only:
 
 ```
-ssh -L 3300:localhost:3300 <ansible_user>@<control host>
+ssh -L 3300:localhost:3300 -L 9090:localhost:9090 <ansible_user>@<control host>
 ```
 
 then open `http://localhost:3300/` and log in as `admin`. Grafana reads
 the password only on its first start.
 
+Grafana opens on "Janitor: overview", which reads PostgreSQL directly.
+Each service the host runs has a dashboard of its own (the runner,
+publish, the site, the cupboard, the archive, the differ, the git and
+bzr stores, auto-upload, the dependency server, the worker and the mail
+filter), next to campaign progress, reviews, the hosts, PostgreSQL and
+Redis, Gitea and Garage (Gitea's unit only: its own metrics need a token),
+Postfix, and the apt cache, each when its
+service or exporter runs. Panels whose exporter is turned off are left
+out. All are provisioned read-only: to change one, edit
+`roles/monitoring/files/dashboards/<name>.yml` and run the playbook
+again.
+
+On tiles and tables, green is fine, yellow often clears by itself, red
+needs a fix, and blue is for information: a count, or a service at work.
+Graphs use the same colours where a line stands for a result, a status
+or errors. On the other graphs, the colours only tell the lines apart.
+
+Data sources and limits: the service states (and their restarts,
+memory, CPU and start and stop times, and the counts of crashed worker
+runs and failed mail filter runs from the journal) come from a metrics
+file each host writes every 30 seconds (`units.prom`, the service states
+file, of `janitor-unit-metrics.timer`), and the run counts and the
+pipeline counts over time from one the control host writes every minute
+(`runs.prom`, the run counts file, of `janitor-run-metrics.timer`), both
+read by the node exporter; with the apt cache, its transfer counts and
+size come from a third file, written every minute. Tiles and bars that
+show the current number of items in a pipeline stage read PostgreSQL
+directly. An old, missing or unreadable file, or a node exporter that
+does not answer, makes the panels that use them wrong or empty:
+"Service state data age, per host and file" and "Node exporter answers,
+per host" on the hosts' dashboard show which, and
+ServiceStatesMissingOrOld fires. Without the node exporter there are no
+service states and no change over the last hour, so the tiles show only
+what the services' own metrics and health checks give.
+
 Prometheus loads the alerting rules of the Janitor checkout's
 `examples/janitor.rules`, and its jobs carry the names those rules
-expect, such as `janitor.cupboard`.
-No Alertmanager is set up: firing alerts show on Prometheus's `/alerts`
-page (`ssh -L 9090:localhost:9090`, then `http://localhost:9090/alerts`).
+expect, such as `janitor.cupboard`. It also loads the playbook's own
+rules (`roles/monitoring/templates/playbook.rules.j2`): failing health
+checks and unreachable metrics, failed, inactive or restarting units,
+old service states, crashed worker runs, a stuck chroot rebuild, the
+mail filter, full or filling disks, out-of-memory kills, failing result
+pushes, runs that ended early, held queue items, PostgreSQL, Redis and
+Postfix, and a stuck runner. No Alertmanager is set up: firing alerts
+show on Prometheus's `/alerts` page (`http://localhost:9090/alerts`
+through the tunnel).
 
 ## Upgrading
 

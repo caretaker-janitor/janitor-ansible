@@ -8,9 +8,12 @@ Image={{ prometheus_image }}
 LogDriver=journald
 ContainerName=prometheus
 Network=host
-Exec=--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time={{ prometheus_retention }} --web.listen-address={{ janitor_listen_address }}:{{ prometheus_port }}
+# sort_by_label, which the dashboards sort their rows with, is one of
+# PromQL's experimental functions.
+Exec=--enable-feature=promql-experimental-functions --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --storage.tsdb.retention.time={{ prometheus_retention }} --web.listen-address={{ janitor_listen_address }}:{{ prometheus_port }}
 Volume={{ prometheus_home }}/prometheus.yml:/etc/prometheus/prometheus.yml:ro
 Volume={{ prometheus_home }}/janitor.rules:/etc/prometheus/janitor.rules:ro
+Volume={{ prometheus_home }}/playbook.rules:/etc/prometheus/playbook.rules:ro
 Volume={{ prometheus_home }}/data:/prometheus:rw
 # Root in the rootless container is the deploy user, who owns the data directory.
 User=0

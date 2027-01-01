@@ -32,6 +32,14 @@
     mode: "0644"
   notify: Restart prometheus
 
+- name: Deploy the playbook's own alerting rules
+  ansible.builtin.template:
+    src: playbook.rules.j2
+    dest: "{{ prometheus_home }}/playbook.rules"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  notify: Restart prometheus
+
 - name: Create a read-only PostgreSQL role for Grafana, named after the deploy user
   # Grafana logs in over PostgreSQL's socket as that user (peer authentication).
   become: true
@@ -122,9 +130,9 @@
     owner: "{{ ansible_user }}"
     mode: "0644"
 
-- name: Deploy the dashboards of campaign progress and of reviews
-  # Rendered from files/dashboards/<name>.yml. Panels that need the run
-  # counts are left out without enable_node_exporter.
+- name: Deploy the dashboards of each service, of campaign progress and of reviews
+  # Rendered from files/dashboards/<name>.yml. Panels whose exporter is
+  # turned off are left out.
   ansible.builtin.template:
     src: dashboard.json.j2
     dest: "{{ grafana_home }}/dashboards/{{ item }}.json"
@@ -132,7 +140,22 @@
     mode: "0644"
   vars:
     dashboard_spec: "{{ lookup('ansible.builtin.file', 'dashboards/' + item + '.yml') | from_yaml }}"
-  loop: [campaign-progress, reviews]
+  loop: "{{ monitoring_dashboards }}"
+
+- name: Find the dashboards deployed
+  ansible.builtin.find:
+    paths: "{{ grafana_home }}/dashboards"
+    patterns: "*.json"
+  register: monitoring_dashboard_files
+
+- name: Remove the dashboards of services and exporters no longer on this host
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: >-
+    {{ monitoring_dashboard_files.files | map(attribute='path') | map('basename')
+       | reject('in', ['overview.json'] + monitoring_dashboards | map('regex_replace', '$', '.json') | list)
+       | map('regex_replace', '^', grafana_home ~ '/dashboards/') | list }}
 
 - name: Deploy the Prometheus and Grafana quadlet units
   ansible.builtin.template:
@@ -143,11 +166,9 @@
   loop: [prometheus, grafana]
   notify: "Restart {{ item }}"
 
-- name: Flush handlers
-  ansible.builtin.meta: flush_handlers
-
 - name: Pull the Prometheus and Grafana images before their units start
-  # A slow first pull would otherwise run into the unit's start timeout.
+  # Before the handlers start them: a slow first pull would otherwise run
+  # into the unit's start timeout.
   become: true
   become_user: "{{ ansible_user }}"
   ansible.builtin.shell: >-
@@ -158,6 +179,9 @@
   retries: 3
   delay: 10
   loop: ["{{ prometheus_image }}", "{{ grafana_image }}"]
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
 
 - name: Start Prometheus and Grafana
   become: true

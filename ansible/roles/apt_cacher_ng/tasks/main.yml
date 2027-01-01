@@ -102,3 +102,44 @@
   until: apt_cacher_ng_health.status == 200
   retries: 30
   delay: 2
+
+# The node exporter reads the counts from this role's directory.
+- name: Write apt-cacher-ng's metrics for the node exporter
+  when: enable_monitoring | bool and enable_node_exporter | bool
+  block:
+    - name: Create the directory for the counts
+      ansible.builtin.file:
+        path: /var/lib/janitor-apt-cacher-ng-metrics
+        state: directory
+        owner: apt-cacher-ng
+        group: apt-cacher-ng
+        mode: "0755"
+
+    - name: Create the directory of the metrics script
+      ansible.builtin.file:
+        path: /usr/local/lib/janitor
+        state: directory
+        mode: "0755"
+
+    - name: Install the script that writes apt-cacher-ng's metrics
+      ansible.builtin.copy:
+        src: apt-cacher-ng-metrics
+        dest: /usr/local/lib/janitor/apt-cacher-ng-metrics
+        mode: "0755"
+
+    - name: Install the unit and timer that run it every minute
+      ansible.builtin.copy:
+        src: "{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: "0644"
+      loop:
+        - janitor-apt-cacher-ng-metrics.service
+        - janitor-apt-cacher-ng-metrics.timer
+      register: apt_cacher_ng_metrics_units
+
+    - name: Start the timer
+      ansible.builtin.systemd:
+        name: janitor-apt-cacher-ng-metrics.timer
+        daemon_reload: "{{ apt_cacher_ng_metrics_units is changed }}"
+        enabled: true
+        state: started

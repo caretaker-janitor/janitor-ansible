@@ -1,0 +1,17 @@
+---
+# The listen address on a [control] host, janitor_worker_address on a
+# worker-only host.
+host_metrics_address: "{{ janitor_listen_address if 'control' in group_names else janitor_worker_address }}"
+# The node exporter's textfiles: the unit states, and on the control
+# host the run and pipeline counts of roles/monitoring.
+host_metrics_textfile_dir: /var/lib/janitor-metrics
+# System units the unit state file also covers, as systemctl patterns:
+# on a [control] host Caddy, PostgreSQL, Redis, Postfix, the exporters,
+# the Pushgateway and the apt cache, on a worker-only host the node
+# exporter.
+host_metrics_system_units: >-
+  {{ (['caddy.service', 'redis-server.service', 'postgresql@*.service', 'prometheus-*.service']
+      + (['postfix.service'] if enable_mta | bool else [])
+      + (['apt-cacher-ng.service', 'janitor-apt-cacher-ng-*.service'] if enable_apt_cacher_ng | bool else []))
+     if 'control' in group_names
+     else ['prometheus-node-exporter.service'] }}

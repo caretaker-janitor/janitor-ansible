@@ -64,7 +64,7 @@ units() {
   local u
   for u in $(systemctl --user list-unit-files --plain --no-legend '*.service' | awk '{print $1}' \
              | grep -E '^(janitor-[a-z_]+|gitea|garage|jaeger|prometheus|grafana)[.]service$' \
-             | grep -v -E '^janitor-(sbuild-chroot|run-metrics)[.]service$'); do
+             | grep -v -E '^janitor-(sbuild-chroot|run-metrics|unit-metrics)[.]service$'); do
     systemctl --user is-active --quiet "$u" || { echo "$u is not active"; return 1; }
   done
 }
@@ -255,11 +255,36 @@ if has_unit prometheus.service; then
   targets_up() { curl -fsS "http://$L:9090/api/v1/targets?state=active" | jq -e '[.data.activeTargets[] | select(.health != "up")] | length == 0'; }
   check "Prometheus: every target up" wait_for "every target up" 300 targets_up
   note "Prometheus targets down: $(curl -fsS "http://$L:9090/api/v1/targets?state=active" | jq -r '[.data.activeTargets[] | select(.health != "up") | .labels.job + " " + .lastError] | join("; ")')"
-  check "Prometheus: the alert rules are valid" podman exec prometheus promtool check rules /etc/prometheus/janitor.rules
+  check "Prometheus: the alert rules are valid" podman exec prometheus promtool check rules /etc/prometheus/janitor.rules /etc/prometheus/playbook.rules
   check "Prometheus: the alert rules are loaded" bash -c "curl -fsS http://$L:9090/api/v1/rules | jq -e '.data.groups | length > 0'"
   GPASS=$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' "$HOME/grafana/grafana.env")
   gf() { curl -fsS -u "admin:$GPASS" "http://$L:3300$1"; }
   check "Grafana: both data sources healthy" bash -c "$(declare -f gf); L=$L GPASS='$GPASS'; gf /api/datasources/uid/prometheus/health | jq -e '.status == \"OK\"' && gf /api/datasources/uid/postgres/health | jq -e '.status == \"OK\"'"
+  # Every Prometheus query of every dashboard the playbook deployed, as
+  # Grafana would send it (its variables set to match everything): each
+  # must be valid for Prometheus, and the count with no data yet is noted.
+  cat > "$WORK/promq.py" <<'PY'
+import glob, json, re, sys, urllib.parse, urllib.request
+bad, empty, total = [], 0, 0
+for f in sorted(glob.glob(sys.argv[1] + '/*.json')):
+    for p in json.load(open(f)).get('panels', []):
+        for t in p.get('targets', []):
+            if 'expr' not in t or t.get('datasource', {}).get('uid') != 'prometheus':
+                continue
+            q = re.sub(r'\$\{?__(rate_interval|interval|range)\}?', '5m', t['expr'])
+            q = re.sub(r'\$\{?[A-Za-z_]+(:[a-z]+)?\}?', '.*', q)
+            total += 1
+            try:
+                r = json.load(urllib.request.urlopen('http://127.0.0.1:9090/api/v1/query?' + urllib.parse.urlencode({'query': q}), timeout=60))
+                empty += not r['data']['result']
+            except Exception as e:
+                bad.append('%s "%s": %s' % (f.rsplit('/', 1)[-1], p.get('title'), getattr(e, 'read', lambda: str(e).encode())()[:200]))
+print('%d queries, %d with no data yet, %d invalid' % (total, empty, len(bad)))
+for b in bad[:3]: print(b)
+sys.exit(1 if bad else 0)
+PY
+  check "Grafana: every Prometheus query of the dashboards is valid" python3 "$WORK/promq.py" "$HOME/grafana/dashboards"
+  note "dashboard queries: $(python3 "$WORK/promq.py" "$HOME/grafana/dashboards" | head -n 1)"
   for uid in $(gf '/api/search?type=dash-db' | jq -r '.[].uid'); do
     check "Grafana: dashboard $uid loads" bash -c "$(declare -f gf); L=$L GPASS='$GPASS'; gf /api/dashboards/uid/$uid | jq -e '.dashboard.panels | length > 0'"
   done
