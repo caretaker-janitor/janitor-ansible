@@ -8,7 +8,13 @@ ContainerName=janitor-differ
 Network=host
 # The image's ENTRYPOINT already sets the port and address, so replace it.
 Entrypoint=janitor-differ
-Exec=--listen-address {{ janitor_listen_address }} --port 9920 --config /mnt/janitor/janitor.conf --cache-path /mnt/janitor/data/cache/differ
+{% set limits = [] %}
+{% for flag, value in [('task-memory-limit', janitor_differ_task_memory_limit), ('task-timeout', janitor_differ_task_timeout),
+                       ('precache-concurrency', janitor_differ_precache_concurrency),
+                       ('diffoscope-command', janitor_differ_diffoscope_command)] if value | string | length > 0 %}
+{% set _ = limits.append('--%s %s' % (flag, value | string | quote if flag == 'diffoscope-command' else value)) %}
+{% endfor %}
+Exec=--listen-address {{ janitor_listen_address }} --port 9920 --config /mnt/janitor/janitor.conf --cache-path /mnt/janitor/data/cache/differ{{ (' ' ~ limits | join(' ')) if limits | length > 0 else '' }}
 Volume={{ janitor_home }}/janitor.conf:/mnt/janitor/janitor.conf:ro
 Volume={{ janitor_home }}/data/artifacts:/mnt/janitor/data/artifacts:ro
 Volume={{ janitor_home }}/data/cache/differ:/mnt/janitor/data/cache/differ:rw

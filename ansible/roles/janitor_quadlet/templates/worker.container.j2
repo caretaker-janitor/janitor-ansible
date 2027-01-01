@@ -27,6 +27,9 @@ Volume={{ janitor_home }}/data/ognibuild:/root/.cache/ognibuild:rw
 Volume={{ janitor_home }}/sbuild-config:/root/.config/sbuild:ro
 # mmdebstrap's further sources when it makes the sbuild chroot tarball.
 Volume={{ janitor_home }}/sbuild-apt:/etc/janitor/sbuild-apt:ro
+{% for name, value in janitor_worker_environment | dictsort %}
+Environment="{{ name }}={{ value }}"
+{% endfor %}
 # The image's ENTRYPOINT already sets the port and address, so replace it.
 # tini-static is PID 1 and reaps what janitor-worker's children leave behind.
 {% set has_init = true %}

@@ -40,6 +40,23 @@
         fail_msg: janitor_worker_memory_max must be empty or a systemd MemoryMax= value such as 8G.
         quiet: true
 
+    - name: Check the differ's limits and the worker's environment
+      ansible.builtin.assert:
+        that:
+          - limits | map('string') | select('match', '^([0-9]+)?$') | list | length == limits | length
+          - janitor_differ_diffoscope_command is string
+          - janitor_worker_environment is mapping
+          - janitor_worker_environment | dict2items | rejectattr('key', 'match', '^[A-Za-z_][A-Za-z0-9_]*$') | list | length == 0
+          - janitor_worker_environment.values() | map('string') | select('search', '["\\\\\n%$]') | list | length == 0
+        fail_msg: >-
+          janitor_differ_task_memory_limit, janitor_differ_task_timeout and
+          janitor_differ_precache_concurrency are empty or whole numbers, and
+          janitor_worker_environment maps environment variable names to
+          values without a quote, backslash, newline, % or $.
+        quiet: true
+      vars:
+        limits: "{{ [janitor_differ_task_memory_limit, janitor_differ_task_timeout, janitor_differ_precache_concurrency] }}"
+
     - name: Check janitor_sbuild_build_environment
       ansible.builtin.assert:
         that:

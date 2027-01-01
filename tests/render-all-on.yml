@@ -51,4 +51,9 @@ prometheus_extra_scrape_configs:
     static_configs:
       - targets: ["192.0.2.20:9100"]
 enable_pushgateway: true
+janitor_differ_task_memory_limit: 3000
+janitor_differ_task_timeout: 180
+janitor_differ_precache_concurrency: 2
+janitor_differ_diffoscope_command: choom -n 1000 -- diffoscope
+janitor_worker_environment: {GRADLE_OPTS: -Dorg.gradle.daemon=false}
 enable_alertmanager: true

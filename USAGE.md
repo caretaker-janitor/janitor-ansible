@@ -116,7 +116,12 @@ Each is off by default; the variables and their defaults are in
   chroot's settings remakes it at the next run.
 - `janitor_worker_memory_max`: MemoryMax= of the worker's unit.
   `janitor_worker_extra_ca_certificates`: CA certificates the worker
-  image trusts.
+  image trusts. `janitor_worker_environment`: environment of the worker
+  container, which its builds outside sbuild inherit.
+- `janitor_differ_task_memory_limit`, `janitor_differ_task_timeout`,
+  `janitor_differ_precache_concurrency` and
+  `janitor_differ_diffoscope_command`: the differ's limits for each
+  debdiff and diffoscope, empty for the differ's own defaults.
 - `enable_gitea`: Gitea on the control host at `https://<gitea_domain>/`,
   with test users and repositories, to try publishing against, and with
   `gitea_site_login` the site's login. Janitor's published images have

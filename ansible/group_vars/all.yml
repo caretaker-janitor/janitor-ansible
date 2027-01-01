@@ -270,6 +270,10 @@ janitor_worker_extra_ca_certificates: []
 # every later install), and list the control host's certificate in
 # janitor_worker_extra_ca_certificates instead.
 janitor_worker_mount_host_ca_bundle: true
+# Environment of the worker container, {NAME: value}, which its builds
+# outside sbuild (the generic campaign, the codemods) inherit, for
+# example {GRADLE_OPTS: "-Dorg.gradle.daemon=false"}.
+janitor_worker_environment: {}
 # MemoryMax= of the worker's unit, for example 8G. It covers the container
 # and every build it starts, so a runaway build is killed inside the
 # worker's own unit, not by the kernel's OOM killer anywhere on the host.
@@ -277,6 +281,19 @@ janitor_worker_mount_host_ca_bundle: true
 # user's systemd, as Debian does by default. There is no MemoryHigh= on
 # purpose: on a host without swap it can stall the unit for good.
 janitor_worker_memory_max: ""
+
+# The differ's limits per debdiff or diffoscope; empty keeps the
+# differ's own default. Its memory limit for diffoscope, in MB (1500),
+# which large binaries can exceed.
+janitor_differ_task_memory_limit: ""
+# Its time limit for debdiff and diffoscope, in seconds (60).
+janitor_differ_task_timeout: ""
+# How many runs it compares at once when new ones come in (4).
+janitor_differ_precache_concurrency: ""
+# The command it runs as diffoscope (diffoscope), for example
+# "choom -n 1000 -- diffoscope", which makes diffoscope, not the differ,
+# the one the kernel's OOM killer picks.
+janitor_differ_diffoscope_command: ""
 
 # Optional: janitor-auto-upload debsigns every successful Debian build
 # with auto_upload_debsign_keyid (a key in auto_upload_gnupg_home) and
