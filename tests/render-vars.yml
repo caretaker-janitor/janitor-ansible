@@ -18,3 +18,5 @@ mail_filter_runtime_dir: /run/user/1000
 mta_domains: [mail.example.org]
 # Only used with enable_monitoring (the loop var of roles/monitoring/tasks/exporters.yml).
 monitoring_exporter: postgres
+# Only used with enable_dns_guard (set by roles/dns_guard from the saved resolvers).
+dns_guard_saved_servers: [192.0.2.53]

@@ -34,5 +34,11 @@ janitor_differ_precache_concurrency: 2
 janitor_differ_diffoscope_command: choom -n 1000 -- diffoscope
 janitor_worker_environment:
   GRADLE_OPTS: -Dorg.gradle.daemon=false
+# The DNS guard: example.com is blocked, www.example.com still resolves
+# (tests/e2e-dns-guard.sh).
+enable_dns_guard: true
+dns_guard_blocked_domains: [example.com]
+dns_guard_allowed_domains: [www.example.com]
+dns_guard_log_queries: true
 # Alertmanager takes the alerts of janitor.rules.
 enable_alertmanager: true

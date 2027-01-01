@@ -1,0 +1,223 @@
+---
+# enable_dns_guard: dnsmasq on dns_guard_address as the host's only
+# resolver, with a blocklist. The file /etc/resolv.conf it replaces, and
+# the upstream servers it had, are kept in dns_guard_dir.
+- name: Set up the DNS guard
+  when: enable_dns_guard | bool
+  block:
+    - name: Install dnsmasq without its own service, and dig
+      ansible.builtin.apt:
+        name: [dnsmasq-base, bind9-dnsutils]
+        state: present
+
+    - name: Create the DNS guard's directory
+      ansible.builtin.file:
+        path: "{{ dns_guard_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Check whether the host's resolvers before the guard are saved
+      ansible.builtin.stat:
+        path: "{{ dns_guard_dir }}/upstream-servers"
+      register: dns_guard_saved
+
+    - name: Save the host's resolvers, the guard's upstream servers
+      # Only once: later /etc/resolv.conf names the guard itself.
+      ansible.builtin.copy:
+        content: "{{ ansible_facts.dns.nameservers | default([]) | reject('equalto', dns_guard_address) | join('\n') }}\n"
+        dest: "{{ dns_guard_dir }}/upstream-servers"
+        mode: "0644"
+      when: not dns_guard_saved.stat.exists
+
+    - name: Read the saved resolvers
+      ansible.builtin.slurp:
+        src: "{{ dns_guard_dir }}/upstream-servers"
+      register: dns_guard_saved_file
+
+    - name: Note the saved resolvers
+      ansible.builtin.set_fact:
+        dns_guard_saved_servers: "{{ dns_guard_saved_file.content | b64decode | split('\n') | select | list }}"
+
+    - name: Check the DNS guard has upstream servers
+      ansible.builtin.assert:
+        that:
+          - dns_guard_servers | length > 0
+        fail_msg: >-
+          The host had no resolver before the DNS guard: set
+          dns_guard_upstream_servers.
+        quiet: true
+
+    - name: Write the DNS guard's configuration
+      ansible.builtin.template:
+        src: dnsmasq.conf.j2
+        dest: "{{ dns_guard_dir }}/dnsmasq.conf"
+        mode: "0644"
+        validate: /usr/sbin/dnsmasq --test --conf-file=%s
+      notify: Restart the DNS guard
+
+    - name: Install the DNS guard's unit
+      ansible.builtin.template:
+        src: janitor-dns-guard.service.j2
+        dest: /etc/systemd/system/janitor-dns-guard.service
+        mode: "0644"
+      notify: Restart the DNS guard
+
+    - name: Start the DNS guard, now and at boot
+      ansible.builtin.systemd:
+        name: janitor-dns-guard.service
+        daemon_reload: true
+        enabled: true
+        state: started
+
+    - name: Restart the DNS guard now if its settings changed
+      ansible.builtin.meta: flush_handlers
+
+    - name: Check the DNS guard answers its check name
+      ansible.builtin.command:
+        cmd: dig +short +time=2 +tries=5 @{{ dns_guard_address }} {{ dns_guard_check_name }} A
+      register: dns_guard_probe
+      changed_when: false
+      failed_when: dns_guard_probe.stdout_lines != [dns_guard_check_address]
+      check_mode: false
+
+    - name: Look at /etc/resolv.conf
+      ansible.builtin.stat:
+        path: /etc/resolv.conf
+        follow: false
+      register: dns_guard_resolv
+
+    - name: Check whether the /etc/resolv.conf the guard replaced is saved
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - "{{ dns_guard_dir }}/resolv.conf.before"
+        - "{{ dns_guard_dir }}/resolv.conf.before-link"
+      register: dns_guard_resolv_saved
+
+    - name: Save /etc/resolv.conf before the guard replaces it
+      ansible.builtin.copy:
+        src: /etc/resolv.conf
+        remote_src: true
+        dest: "{{ dns_guard_dir }}/resolv.conf.before"
+        mode: "0644"
+      when:
+        - dns_guard_resolv_saved.results | selectattr('stat.exists') | list | length == 0
+        - dns_guard_resolv.stat.exists and not dns_guard_resolv.stat.islnk
+
+    - name: Save where /etc/resolv.conf linked to before the guard replaces it
+      ansible.builtin.copy:
+        content: "{{ dns_guard_resolv.stat.lnk_source }}\n"
+        dest: "{{ dns_guard_dir }}/resolv.conf.before-link"
+        mode: "0644"
+      when:
+        - dns_guard_resolv_saved.results | selectattr('stat.exists') | list | length == 0
+        - dns_guard_resolv.stat.islnk | default(false)
+
+    - name: Keep dhclient from rewriting /etc/resolv.conf
+      ansible.builtin.copy:
+        src: dhclient-enter-hook
+        dest: /etc/dhcp/dhclient-enter-hooks.d/janitor-dns-guard
+        mode: "0644"
+      when: "'/etc/dhcp/dhclient-enter-hooks.d' is directory"
+
+    - name: Keep dhcpcd from rewriting /etc/resolv.conf
+      ansible.builtin.lineinfile:
+        path: /etc/dhcpcd.conf
+        line: nohook resolv.conf
+        regexp: '^nohook resolv[.]conf$'
+        mode: "0644"
+      when: "'/etc/dhcpcd.conf' is file"
+
+    - name: Keep NetworkManager from rewriting /etc/resolv.conf
+      ansible.builtin.copy:
+        src: NetworkManager-dns-none.conf
+        dest: /etc/NetworkManager/conf.d/janitor-dns-guard.conf
+        mode: "0644"
+      when: "'/etc/NetworkManager/conf.d' is directory"
+
+    - name: Remove a /etc/resolv.conf that is a link, such as systemd-resolved's
+      ansible.builtin.file:
+        path: /etc/resolv.conf
+        state: absent
+      when: dns_guard_resolv.stat.islnk | default(false)
+
+    - name: Point /etc/resolv.conf at the DNS guard
+      # Only now that the guard answers: a host without a resolver
+      # reaches nothing.
+      ansible.builtin.template:
+        src: resolv.conf.j2
+        dest: /etc/resolv.conf
+        mode: "0644"
+      register: dns_guard_resolv_conf
+
+- name: Remove the DNS guard
+  when: not enable_dns_guard | bool
+  block:
+    - name: Check for the DNS guard
+      ansible.builtin.stat:
+        path: "{{ dns_guard_dir }}"
+      register: dns_guard_dir_stat
+
+    - name: Look for the /etc/resolv.conf the guard replaced
+      ansible.builtin.slurp:
+        src: "{{ dns_guard_dir }}/resolv.conf.before-link"
+      register: dns_guard_before_link
+      failed_when: false
+      when: dns_guard_dir_stat.stat.exists
+
+    - name: Put back the link /etc/resolv.conf was
+      ansible.builtin.file:
+        path: /etc/resolv.conf
+        src: "{{ dns_guard_before_link.content | b64decode | trim }}"
+        state: link
+        force: true
+      register: dns_guard_resolv_link
+      when: dns_guard_dir_stat.stat.exists and dns_guard_before_link.content is defined
+
+    - name: Put back the /etc/resolv.conf the guard replaced
+      ansible.builtin.copy:
+        src: "{{ dns_guard_dir }}/resolv.conf.before"
+        remote_src: true
+        dest: /etc/resolv.conf
+        mode: "0644"
+      register: dns_guard_resolv_file
+      when: dns_guard_dir_stat.stat.exists and dns_guard_before_link.content is not defined
+
+    - name: Let the DHCP clients and NetworkManager write /etc/resolv.conf again
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/dhcp/dhclient-enter-hooks.d/janitor-dns-guard
+        - /etc/NetworkManager/conf.d/janitor-dns-guard.conf
+      when: dns_guard_dir_stat.stat.exists
+
+    - name: Let dhcpcd write /etc/resolv.conf again
+      ansible.builtin.lineinfile:
+        path: /etc/dhcpcd.conf
+        line: nohook resolv.conf
+        state: absent
+      when: dns_guard_dir_stat.stat.exists and '/etc/dhcpcd.conf' is file
+
+    - name: Stop the DNS guard
+      ansible.builtin.systemd:
+        name: janitor-dns-guard.service
+        enabled: false
+        state: stopped
+      when: dns_guard_dir_stat.stat.exists
+
+    - name: Remove the DNS guard's files
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/janitor-dns-guard.service
+        - "{{ dns_guard_dir }}"
+      when: dns_guard_dir_stat.stat.exists
+
+- name: Note whether /etc/resolv.conf changed, for the containers
+  ansible.builtin.set_fact:
+    dns_guard_resolv_changed: >-
+      {{ (dns_guard_resolv_conf | default({})) is changed or (dns_guard_resolv_link | default({})) is changed
+         or (dns_guard_resolv_file | default({})) is changed }}

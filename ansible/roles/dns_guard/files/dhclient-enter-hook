@@ -1,0 +1,3 @@
+# Managed by Ansible (roles/dns_guard). /etc/resolv.conf points at the
+# DNS guard: dhclient leaves it alone.
+make_resolv_conf() { :; }

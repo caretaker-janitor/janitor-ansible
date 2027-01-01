@@ -1,0 +1,30 @@
+# Managed by Ansible (roles/dns_guard).
+# The host's resolver: this host's processes and its host-network
+# containers ask it, through /etc/resolv.conf. It answers names under
+# dns_guard_blocked_domains locally, as not existing, except those under
+# dns_guard_allowed_domains, and asks the upstream servers for the rest.
+listen-address={{ dns_guard_address }}
+bind-interfaces
+no-resolv
+no-hosts
+cache-size={{ dns_guard_cache_size }}
+# The upstream servers.
+{% for server in dns_guard_servers %}
+server={{ server }}
+{% endfor %}
+{% for domain in dns_guard_blocked_domains %}
+local=/{{ domain }}/
+{% endfor %}
+{# The longer domain wins over local=, so these go upstream again. #}
+{% for domain in dns_guard_allowed_domains %}
+{% for server in dns_guard_servers %}
+server=/{{ domain }}/{{ server }}
+{% endfor %}
+{% endfor %}
+# Answered here only, to check that a host or a container asks the guard.
+address=/{{ dns_guard_check_name }}/{{ dns_guard_check_address }}
+{% if dns_guard_log_queries | bool %}
+# Every query and its answer, into the unit's journal.
+log-queries=extra
+log-facility=-
+{% endif %}

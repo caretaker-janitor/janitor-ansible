@@ -1,0 +1,6 @@
+---
+- name: Restart the DNS guard
+  ansible.builtin.systemd:
+    name: janitor-dns-guard.service
+    daemon_reload: true
+    state: restarted

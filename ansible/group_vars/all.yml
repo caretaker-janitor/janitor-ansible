@@ -287,6 +287,34 @@ janitor_worker_environment: {}
 # purpose: on a host without swap it can stall the unit for good.
 janitor_worker_memory_max: ""
 
+# Optional: a DNS guard on every host (roles/dns_guard). dnsmasq on
+# dns_guard_address becomes the host's only resolver in /etc/resolv.conf,
+# for the host's own processes and its containers, which all use the
+# host's network. It answers every name under dns_guard_blocked_domains
+# as not existing, so builds and the worker cannot reach those hosts by
+# name, except names under dns_guard_allowed_domains, and asks the
+# upstream servers for every other name. The playbook keeps the DHCP
+# clients from rewriting /etc/resolv.conf, and puts the old one back
+# when the guard is turned off.
+enable_dns_guard: false
+# Domains answered as not existing, with every name under them, for
+# example [example.net]. Empty blocks nothing.
+dns_guard_blocked_domains: []
+# Names under a blocked domain that are still looked up, with every name
+# under them, for example [mirror.example.net].
+dns_guard_allowed_domains: []
+# The servers the guard asks. Empty: the host's resolvers from before the
+# guard, which the playbook saves on its first run.
+dns_guard_upstream_servers: []
+dns_guard_address: 127.0.0.2
+# A name only the guard answers, with dns_guard_check_address, to check
+# that a host or a container asks it.
+dns_guard_check_name: janitor-dns-guard.invalid
+dns_guard_check_address: 192.0.2.53
+# Every query and its answer into the journal of janitor-dns-guard.service.
+dns_guard_log_queries: false
+dns_guard_cache_size: 1000
+
 # The differ's limits per debdiff or diffoscope; empty keeps the
 # differ's own default. Its memory limit for diffoscope, in MB (1500),
 # which large binaries can exceed.

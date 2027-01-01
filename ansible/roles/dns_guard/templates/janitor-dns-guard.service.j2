@@ -1,0 +1,16 @@
+# Managed by Ansible (roles/dns_guard).
+[Unit]
+Description=Janitor DNS guard: the host's resolver, with a blocklist
+Before=nss-lookup.target
+Wants=nss-lookup.target
+After=network.target
+
+[Service]
+ExecStartPre=/usr/sbin/dnsmasq --test --conf-file=/etc/janitor-dns-guard/dnsmasq.conf
+ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/etc/janitor-dns-guard/dnsmasq.conf --pid-file= --user=dnsmasq --group=nogroup
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

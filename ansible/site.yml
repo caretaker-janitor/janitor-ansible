@@ -98,6 +98,23 @@
       loop_control:
         label: "{{ item.name | default('') }}"
 
+    - name: Check the DNS guard's settings
+      ansible.builtin.assert:
+        that:
+          - domains | select('match', '^([A-Za-z0-9_-]+[.])*[A-Za-z0-9_-]+$') | list | length == domains | length
+          - dns_guard_upstream_servers | select('match', '^[0-9A-Fa-f:.]+(#[0-9]+)?$') | list | length == dns_guard_upstream_servers | length
+          - dns_guard_address is match('^127[.]') and dns_guard_address != '127.0.0.1'
+          - dns_guard_check_address is match('^[0-9]+([.][0-9]+){3}$')
+        fail_msg: >-
+          dns_guard_blocked_domains, dns_guard_allowed_domains and
+          dns_guard_check_name take domain names, dns_guard_upstream_servers
+          addresses (with #port if need be), dns_guard_address a loopback
+          address other than 127.0.0.1, and dns_guard_check_address an IPv4 address.
+        quiet: true
+      vars:
+        domains: "{{ dns_guard_blocked_domains + dns_guard_allowed_domains + [dns_guard_check_name] }}"
+      when: enable_dns_guard | bool
+
     - name: Check auto_upload has a dput host and a signing key
       ansible.builtin.assert:
         that:
@@ -201,6 +218,8 @@
   become: true
   roles:
     - base
+    # Before anything that looks a name up or starts a container.
+    - dns_guard
     # Clones the source. roles/postgres loads schema/*.sql from it.
     - janitor_source
     - postgres
@@ -233,6 +252,7 @@
   become: true
   roles:
     - base
+    - dns_guard
     - janitor_source
     - janitor_config
     - janitor_quadlet

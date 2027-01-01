@@ -181,7 +181,7 @@ log "Checking every service end to end (tests/e2e.sh)"
 scp_vm() {
   scp -q -o BatchMode=yes -o UserKnownHostsFile="$work/known_hosts" -i "$work/client-key" -P "$port" "$@"
 }
-scp_vm "$top/tests/e2e.sh" janitor@127.0.0.1:e2e.sh
+scp_vm "$top"/tests/e2e*.sh janitor@127.0.0.1:
 e2e_rc=0
 ssh_vm "bash e2e.sh $vm_ip" > logs/e2e.txt 2>&1 || e2e_rc=$?
 cat logs/e2e.txt

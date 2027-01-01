@@ -56,5 +56,9 @@ janitor_differ_task_timeout: 180
 janitor_differ_precache_concurrency: 2
 janitor_differ_diffoscope_command: choom -n 1000 -- diffoscope
 janitor_worker_environment: {GRADLE_OPTS: -Dorg.gradle.daemon=false}
+enable_dns_guard: true
+dns_guard_blocked_domains: [example.com]
+dns_guard_allowed_domains: [www.example.com]
+dns_guard_log_queries: true
 enable_alertmanager: true
 janitor_lintian_suppress_tags: [bad-distribution-in-changes-file]

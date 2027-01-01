@@ -1,0 +1,7 @@
+---
+dns_guard_dir: /etc/janitor-dns-guard
+# The upstream servers: dns_guard_upstream_servers, or the ones the host
+# had before the guard, which the role keeps in dns_guard_dir.
+dns_guard_servers: >-
+  {{ dns_guard_upstream_servers if dns_guard_upstream_servers | length > 0
+     else dns_guard_saved_servers | default([]) }}

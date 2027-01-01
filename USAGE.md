@@ -122,6 +122,8 @@ Each is off by default; the variables and their defaults are in
   `janitor_differ_precache_concurrency` and
   `janitor_differ_diffoscope_command`: the differ's limits for each
   debdiff and diffoscope, empty for the differ's own defaults.
+- `enable_dns_guard`: a resolver on every host that answers the domains
+  of a blocklist as not existing, see below.
 - `enable_gitea`: Gitea on the control host at `https://<gitea_domain>/`,
   with test users and repositories, to try publishing against, and with
   `gitea_site_login` the site's login. Janitor's published images have
@@ -141,6 +143,33 @@ Each is off by default; the variables and their defaults are in
 Debian unstable (by default publish with python3-breezy, whose testing
 version fails every forge lookup), as the worker's own derived image
 does.
+
+## The DNS guard
+
+With `enable_dns_guard: true`, every host gets dnsmasq on
+`dns_guard_address` as its only resolver in `/etc/resolv.conf`, which
+the host's own processes and its containers use. It answers every name
+under `dns_guard_blocked_domains` as not existing, so that no build,
+worker or service reaches those hosts by name, except the names under
+`dns_guard_allowed_domains`, and asks the upstream servers for the rest:
+`dns_guard_upstream_servers`, or the host's resolvers from before the
+guard, which the first run saves in `/etc/janitor-dns-guard/`. For
+example, to keep a test instance away from a domain but one of its
+hosts:
+
+```
+enable_dns_guard: true
+dns_guard_blocked_domains: [example.net]
+dns_guard_allowed_domains: [mirror.example.net]
+```
+
+The playbook keeps dhclient, dhcpcd and NetworkManager from rewriting
+`/etc/resolv.conf`, and with `enable_dns_guard: false` puts the old one
+back. `dns_guard_check_name` is a name only the guard answers, to check
+that a host or container asks it (`getent hosts janitor-dns-guard.invalid`),
+and `dns_guard_log_queries: true` logs every query into the journal of
+`janitor-dns-guard.service`. Programs with their own resolver, or that
+connect to an address instead of a name, are not covered.
 
 ## Checking it
 
@@ -314,7 +343,9 @@ container, with its key), the site and the cupboard, the login through
 Gitea and a review, the change publish pushes into Gitea,
 auto-upload, the dependency server, Prometheus's targets and rules,
 every Grafana dashboard, Alertmanager, Jaeger, Garage, the apt cache
-and the mail filter.
+and the mail filter. With the DNS guard it then runs
+`tests/e2e-dns-guard.sh` (the host and its containers ask the guard,
+which blocks and passes the right names).
 
 Two test deploys run it, both with every optional part on
 (`tests/deploy-test-vars.yml`), both deploying twice (the second run
