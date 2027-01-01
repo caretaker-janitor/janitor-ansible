@@ -8,7 +8,10 @@ auto-upload (with a local test target), the ognibuild dependency server,
 a generic campaign, extra apt sources and packages for the sbuild
 chroot, an apt cache, Gitea to publish to, S3 log storage (with a local
 test Garage), tracing with Jaeger, the mail filter (with a local test
-Postfix), and Prometheus with Grafana, exporters and a Pushgateway.
+Postfix), Prometheus with Grafana (a dashboard for each service),
+exporters, a Pushgateway and Alertmanager, a caching proxy between the
+workers and GitHub and gitlab.com, and a DNS guard that keeps the hosts
+away from the domains of a blocklist.
 
 This is not part of the Janitor project and is not maintained by it.
 Questions and bugs about this playbook go to this repository's issues,
@@ -39,13 +42,14 @@ latest results:
 https://github.com/caretaker-janitor/janitor-ansible/actions/workflows/deploy-test.yml
 
 Last checked by hand against Janitor main
-e80833fad91a9819b89d8d7868b72ea28b06cbec (31 December 2026), with the
+d168e29f83b817e9a1ef737c82c82425589509c1 (1 January 2027), with the
 images Janitor published that day: a deploy into a Debian 13 VM with
 `vagrant up` and every optional part on (`tests/vagrant-test.sh`), a
 second run that changed nothing, and `tests/e2e.sh`: a lintian-fixes run
-of sl and a generic run of python-wakeonlan followed through every
-service. To deploy exactly that version, set `janitor_branch` to that
-commit.
+of sl and generic runs of python-wakeonlan and, through the forge
+cache, of a codebase on GitHub, followed through every service, with
+the DNS guard's and the forge cache's own checks. To deploy exactly that
+version, set `janitor_branch` to that commit.
 
 ## Using it
 
@@ -61,11 +65,12 @@ ansible-playbook site.yml -e @my-instance.yml -e @~/janitor-secrets.yml
 ```
 
 [USAGE.md](USAGE.md) has the details: what the host needs, the
-variables, several hosts, the optional parts, checking the services,
-monitoring, upgrading, backing up, a test VM with Vagrant, and the
-tests. [WORKAROUNDS.md](WORKAROUNDS.md) lists the defaults that work
-around problems upstream, and when each goes. Every variable and its
-default is in `ansible/group_vars/all.yml`.
+variables, several hosts, the optional parts, the forge cache and the
+DNS guard, checking the services, monitoring, upgrading, backing up, a
+test VM with Vagrant, and the tests. [WORKAROUNDS.md](WORKAROUNDS.md)
+lists the defaults that work around problems upstream, and when each
+goes. Every variable and its default is in
+`ansible/group_vars/all.yml`.
 
 ## Licence
 
