@@ -63,6 +63,11 @@ janitor_archive_mirror: http://deb.debian.org/debian
 # and non-free-firmware when packages build-depend on them. A change
 # remakes the sbuild chroot tarball at the next deploy.
 janitor_distribution_components: main
+# The distribution's dpkg vendor and lintian profile, for a derivative
+# of Debian, and the lintian tags its builds do not report.
+janitor_vendor: debian
+janitor_lintian_profile: debian
+janitor_lintian_suppress_tags: []
 # The lintian-fixes campaign's build distribution, also in the worker's sbuild chroot name.
 janitor_lintian_fixes_build_distribution: lintian-fixes
 # The lintian-fixes campaign's command.

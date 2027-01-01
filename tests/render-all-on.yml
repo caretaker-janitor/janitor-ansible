@@ -57,3 +57,4 @@ janitor_differ_precache_concurrency: 2
 janitor_differ_diffoscope_command: choom -n 1000 -- diffoscope
 janitor_worker_environment: {GRADLE_OPTS: -Dorg.gradle.daemon=false}
 enable_alertmanager: true
+janitor_lintian_suppress_tags: [bad-distribution-in-changes-file]

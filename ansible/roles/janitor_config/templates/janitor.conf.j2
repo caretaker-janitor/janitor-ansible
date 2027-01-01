@@ -27,9 +27,12 @@ distribution {
   # No chroot: Janitor's worker opens it as a schroot, which its container
   # has none of. sbuild finds its own unshare tarball by the build
   # distribution (janitor_sbuild_chroot_aliases).
-  lintian_profile: "debian"
+  lintian_profile: {{ janitor_lintian_profile | to_json }}
+{% for tag in janitor_lintian_suppress_tags %}
+  lintian_suppress_tag: {{ tag | to_json }}
+{% endfor %}
   build_command: "{{ janitor_sbuild_build_command }}"
-  vendor: "debian"
+  vendor: {{ janitor_vendor | to_json }}
 }
 
 campaign {

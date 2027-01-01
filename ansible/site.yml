@@ -33,6 +33,17 @@
         fail_msg: janitor_distribution_components must be archive components separated by spaces.
         quiet: true
 
+    - name: Check the distribution's vendor, lintian profile and suppressed tags
+      ansible.builtin.assert:
+        that:
+          - janitor_vendor is match('^[a-z0-9][a-z0-9+.-]*$')
+          - janitor_lintian_profile is match('^[a-z0-9][a-z0-9+./-]*$')
+          - janitor_lintian_suppress_tags | select('match', '^[a-z0-9][a-z0-9+.-]*$') | list | length == janitor_lintian_suppress_tags | length
+        fail_msg: >-
+          janitor_vendor, janitor_lintian_profile and each of
+          janitor_lintian_suppress_tags take a lower-case name.
+        quiet: true
+
     - name: Check janitor_worker_memory_max
       ansible.builtin.assert:
         that:
