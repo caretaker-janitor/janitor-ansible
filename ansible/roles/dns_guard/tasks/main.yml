@@ -1,7 +1,8 @@
 ---
 # enable_dns_guard: dnsmasq on dns_guard_address as the host's only
-# resolver, with a blocklist. The file /etc/resolv.conf it replaces, and
-# the upstream servers it had, are kept in dns_guard_dir.
+# resolver, with a blocklist. The file /etc/resolv.conf it replaces, the
+# upstream servers it had, and whether systemd-resolved ran, are kept in
+# dns_guard_dir.
 - name: Set up the DNS guard
   when: enable_dns_guard | bool
   block:
@@ -21,13 +22,44 @@
         path: "{{ dns_guard_dir }}/upstream-servers"
       register: dns_guard_saved
 
+    - name: Check whether systemd-resolved answers the host's lookups
+      # As on Debian's cloud images: glibc asks it through nss-resolve,
+      # before /etc/resolv.conf.
+      ansible.builtin.systemd:
+        name: systemd-resolved.service
+      register: dns_guard_resolved
+
+    - name: Read the servers systemd-resolved asks
+      # /etc/resolv.conf names only its stub, 127.0.0.53.
+      ansible.builtin.slurp:
+        src: /run/systemd/resolve/resolv.conf
+      register: dns_guard_resolved_conf
+      when: not dns_guard_saved.stat.exists and dns_guard_resolved.status.ActiveState | default('') == 'active'
+
     - name: Save the host's resolvers, the guard's upstream servers
       # Only once: later /etc/resolv.conf names the guard itself.
       ansible.builtin.copy:
-        content: "{{ ansible_facts.dns.nameservers | default([]) | reject('equalto', dns_guard_address) | join('\n') }}\n"
+        content: "{{ servers | reject('equalto', dns_guard_address) | join('\n') }}\n"
         dest: "{{ dns_guard_dir }}/upstream-servers"
         mode: "0644"
+      vars:
+        servers: >-
+          {{ dns_guard_resolved_conf.content | b64decode | regex_findall('^nameserver\s+(\S+)', multiline=true)
+             if dns_guard_resolved_conf.content is defined else ansible_facts.dns.nameservers | default([]) }}
       when: not dns_guard_saved.stat.exists
+
+    - name: Note that systemd-resolved answered the host's lookups before the guard
+      # Then the guard stops it, and puts it back when turned off.
+      ansible.builtin.copy:
+        content: "systemd-resolved.service\n"
+        dest: "{{ dns_guard_dir }}/systemd-resolved-before"
+        mode: "0644"
+      when: dns_guard_resolved.status.ActiveState | default('') == 'active'
+
+    - name: Check whether systemd-resolved answered the host's lookups before the guard
+      ansible.builtin.stat:
+        path: "{{ dns_guard_dir }}/systemd-resolved-before"
+      register: dns_guard_resolved_before
 
     - name: Read the saved resolvers
       ansible.builtin.slurp:
@@ -107,19 +139,25 @@
 
     - name: Save where /etc/resolv.conf linked to before the guard replaces it
       ansible.builtin.copy:
-        content: "{{ dns_guard_resolv.stat.lnk_source }}\n"
+        content: "{{ dns_guard_resolv.stat.lnk_target }}\n"
         dest: "{{ dns_guard_dir }}/resolv.conf.before-link"
         mode: "0644"
       when:
         - dns_guard_resolv_saved.results | selectattr('stat.exists') | list | length == 0
         - dns_guard_resolv.stat.islnk | default(false)
 
+    - name: Look for the DHCP clients' and NetworkManager's settings on the host
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ dns_guard_client_paths }}"
+      register: dns_guard_clients
+
     - name: Keep dhclient from rewriting /etc/resolv.conf
       ansible.builtin.copy:
         src: dhclient-enter-hook
         dest: /etc/dhcp/dhclient-enter-hooks.d/janitor-dns-guard
         mode: "0644"
-      when: "'/etc/dhcp/dhclient-enter-hooks.d' is directory"
+      when: dns_guard_client_stat['/etc/dhcp/dhclient-enter-hooks.d'].isdir | default(false)
 
     - name: Keep dhcpcd from rewriting /etc/resolv.conf
       ansible.builtin.lineinfile:
@@ -127,14 +165,14 @@
         line: nohook resolv.conf
         regexp: '^nohook resolv[.]conf$'
         mode: "0644"
-      when: "'/etc/dhcpcd.conf' is file"
+      when: dns_guard_client_stat['/etc/dhcpcd.conf'].isreg | default(false)
 
     - name: Keep NetworkManager from rewriting /etc/resolv.conf
       ansible.builtin.copy:
         src: NetworkManager-dns-none.conf
         dest: /etc/NetworkManager/conf.d/janitor-dns-guard.conf
         mode: "0644"
-      when: "'/etc/NetworkManager/conf.d' is directory"
+      when: dns_guard_client_stat['/etc/NetworkManager/conf.d'].isdir | default(false)
 
     - name: Remove a /etc/resolv.conf that is a link, such as systemd-resolved's
       ansible.builtin.file:
@@ -150,6 +188,26 @@
         dest: /etc/resolv.conf
         mode: "0644"
       register: dns_guard_resolv_conf
+
+    - name: Stop systemd-resolved, and keep it stopped
+      # glibc asks the guard only when nothing answers nss-resolve.
+      # Masked, so that nothing starts it again (D-Bus, a package upgrade).
+      ansible.builtin.systemd:
+        name: systemd-resolved.service
+        masked: true
+        state: stopped
+      when: dns_guard_resolved_before.stat.exists
+
+    - name: Check the host asks the DNS guard
+      # Through glibc, as every program on the host does.
+      ansible.builtin.command:
+        cmd: getent ahostsv4 {{ dns_guard_check_name }}
+      register: dns_guard_host_probe
+      changed_when: false
+      failed_when: >-
+        dns_guard_host_probe.rc != 0
+        or dns_guard_host_probe.stdout_lines | map('split') | map('first') | unique | list != [dns_guard_check_address]
+      when: not ansible_check_mode
 
 - name: Remove the DNS guard
   when: not enable_dns_guard | bool
@@ -184,6 +242,24 @@
       register: dns_guard_resolv_file
       when: dns_guard_dir_stat.stat.exists and dns_guard_before_link.content is not defined
 
+    - name: Check whether systemd-resolved answered the host's lookups before the guard
+      ansible.builtin.stat:
+        path: "{{ dns_guard_dir }}/systemd-resolved-before"
+      register: dns_guard_resolved_before
+
+    - name: Start systemd-resolved again
+      ansible.builtin.systemd:
+        name: systemd-resolved.service
+        masked: false
+        state: started
+      when: dns_guard_resolved_before.stat.exists
+
+    - name: Look for the DHCP clients' and NetworkManager's settings on the host
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: "{{ dns_guard_client_paths }}"
+      register: dns_guard_clients
+
     - name: Let the DHCP clients and NetworkManager write /etc/resolv.conf again
       ansible.builtin.file:
         path: "{{ item }}"
@@ -198,7 +274,7 @@
         path: /etc/dhcpcd.conf
         line: nohook resolv.conf
         state: absent
-      when: dns_guard_dir_stat.stat.exists and '/etc/dhcpcd.conf' is file
+      when: dns_guard_dir_stat.stat.exists and dns_guard_client_stat['/etc/dhcpcd.conf'].isreg | default(false)
 
     - name: Stop the DNS guard
       ansible.builtin.systemd:

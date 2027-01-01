@@ -5,3 +5,10 @@ dns_guard_dir: /etc/janitor-dns-guard
 dns_guard_servers: >-
   {{ dns_guard_upstream_servers if dns_guard_upstream_servers | length > 0
      else dns_guard_saved_servers | default([]) }}
+# The DHCP clients' and NetworkManager's settings the role changes, and
+# what the host has of them (the role looks on the host, not here).
+dns_guard_client_paths:
+  - /etc/dhcp/dhclient-enter-hooks.d
+  - /etc/dhcpcd.conf
+  - /etc/NetworkManager/conf.d
+dns_guard_client_stat: "{{ dns_guard_clients.results | default([]) | items2dict(key_name='item', value_name='stat') }}"

@@ -203,8 +203,12 @@ dns_guard_allowed_domains: [mirror.example.net]
 ```
 
 The playbook keeps dhclient, dhcpcd and NetworkManager from rewriting
-`/etc/resolv.conf`, and with `enable_dns_guard: false` puts the old one
-back. `dns_guard_check_name` is a name only the guard answers, to check
+`/etc/resolv.conf`. On a host where systemd-resolved answers lookups, as
+on Debian's cloud images, glibc asks it before `/etc/resolv.conf`, so the
+playbook stops and masks it, and the guard asks the servers it asked.
+With `enable_dns_guard: false` the playbook puts the old
+`/etc/resolv.conf` back, and starts systemd-resolved again if it stopped
+it. `dns_guard_check_name` is a name only the guard answers, to check
 that a host or container asks it (`getent hosts janitor-dns-guard.invalid`),
 and `dns_guard_log_queries: true` logs every query into the journal of
 `janitor-dns-guard.service`. Programs with their own resolver, or that

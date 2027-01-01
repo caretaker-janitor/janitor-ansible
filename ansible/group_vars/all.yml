@@ -294,8 +294,8 @@ janitor_worker_memory_max: ""
 # as not existing, so builds and the worker cannot reach those hosts by
 # name, except names under dns_guard_allowed_domains, and asks the
 # upstream servers for every other name. The playbook keeps the DHCP
-# clients from rewriting /etc/resolv.conf, and puts the old one back
-# when the guard is turned off.
+# clients from rewriting /etc/resolv.conf, stops systemd-resolved where
+# it answers lookups, and puts both back when the guard is turned off.
 enable_dns_guard: false
 # Domains answered as not existing, with every name under them, for
 # example [example.net]. Empty blocks nothing.
