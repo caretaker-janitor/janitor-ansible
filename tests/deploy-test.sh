@@ -40,7 +40,7 @@ vm_ip=10.0.2.15
 
 log() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
-[ -r /dev/kvm ] && [ -w /dev/kvm ] || { echo "/dev/kvm is missing or not usable" >&2; exit 2; }
+if [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then echo "/dev/kvm is missing or not usable" >&2; exit 2; fi
 
 rm -rf "$work"
 mkdir -p "$work/seed" "$work/logs"
@@ -61,7 +61,7 @@ if [ -z "${IMAGE_URL:-}" ]; then
   curl -fsSL -o SHA512SUMS "$image_dir/SHA512SUMS"
   want=$(awk '$2 == "debian-13-genericcloud-amd64.qcow2" {print $1}' SHA512SUMS)
   have=$(sha512sum base.qcow2 | cut -d' ' -f1)
-  [ -n "$want" ] && [ "$want" = "$have" ] || { echo "image checksum mismatch" >&2; exit 3; }
+  if [ -z "$want" ] || [ "$want" != "$have" ]; then echo "image checksum mismatch" >&2; exit 3; fi
 fi
 qemu-img create -q -f qcow2 -b base.qcow2 -F qcow2 disk.qcow2 "${disk}G"
 
