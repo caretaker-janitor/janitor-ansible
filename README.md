@@ -63,8 +63,9 @@ ansible-playbook site.yml -e @my-instance.yml -e @~/janitor-secrets.yml
 [USAGE.md](USAGE.md) has the details: what the host needs, the
 variables, several hosts, the optional parts, checking the services,
 monitoring, upgrading, backing up, a test VM with Vagrant, and the
-tests. Every variable and its default is in
-`ansible/group_vars/all.yml`.
+tests. [WORKAROUNDS.md](WORKAROUNDS.md) lists the defaults that work
+around problems upstream, and when each goes. Every variable and its
+default is in `ansible/group_vars/all.yml`.
 
 ## Licence
 
