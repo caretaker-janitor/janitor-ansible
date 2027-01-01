@@ -40,5 +40,9 @@ enable_dns_guard: true
 dns_guard_blocked_domains: [example.com]
 dns_guard_allowed_domains: [www.example.com]
 dns_guard_log_queries: true
+# The worker reaches GitHub and gitlab.com through the forge cache
+# (tests/e2e-forge-cache.sh, which also builds a codebase from GitHub).
+enable_forge_cache: true
+forge_cache_forges: [github, gitlab]
 # Alertmanager takes the alerts of janitor.rules.
 enable_alertmanager: true

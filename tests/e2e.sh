@@ -314,11 +314,14 @@ if curl -fsS -o /dev/null "http://$L:9091/-/ready" 2>/dev/null; then
   check "Pushgateway has the worker's metrics" bash -c "curl -fsS http://$L:9091/metrics | grep -q 'job=\"'"
 fi
 
-# 11. The DNS guard, with checks of its own (tests/e2e-dns-guard.sh next
-# to this script).
+# 11. The DNS guard and the forge cache, each with checks of its own
+# (tests/e2e-dns-guard.sh, tests/e2e-forge-cache.sh next to this script).
 here=$(dirname "$0")
 if systemctl cat janitor-dns-guard.service > /dev/null 2>&1; then
   bash "$here/e2e-dns-guard.sh" "$RESULTS"
+fi
+if has_unit janitor-forge-cache.service; then
+  bash "$here/e2e-forge-cache.sh" "$RESULTS"
 fi
 
 total=$(grep -c -E '^(ok|FAIL)' "$RESULTS")

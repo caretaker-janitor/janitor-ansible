@@ -315,6 +315,69 @@ dns_guard_check_address: 192.0.2.53
 dns_guard_log_queries: false
 dns_guard_cache_size: 1000
 
+# Optional: a caching proxy, nginx, between each worker host's worker
+# containers and the forges (roles/forge_cache). GitHub answers 60 API
+# requests an hour per address without a token, shared by every worker
+# behind it, and refuses clones when many start at once. The proxy keeps
+# answers for forge_cache_valid, except git refs, and sends each forge at
+# most the rates in forge_cache_lanes. Above them it answers with a stale
+# copy if it has one, or 429. It makes its own CA, which may sign only
+# for the forges' domains, and the worker image trusts it.
+enable_forge_cache: false
+# github, gitlab (gitlab.com) or both.
+forge_cache_forges: [github]
+# Per forge and lane, nginx's limit_req rate and burst for the requests
+# sent upstream, counted over every worker on the host. Set the whole
+# dict to change one. Divide them by the number of worker hosts that
+# share an address.
+#   api        the API without a token. GitHub's is also closed in the
+#              minutes ending in 9, so 1r/m with no burst is at most 55
+#              an hour.
+#   api_token  the API with the forge's token (forge_cache_token_files)
+#   git        git over HTTP: a clone is two or three requests, and a
+#              codebase with submodules many at once
+#   downloads  release tarballs, tag and release pages
+#   web        everything else
+forge_cache_lanes:
+  github:
+    api: {rate: 1r/m, burst: 0}
+    api_token: {rate: 75r/m, burst: 40}
+    git: {rate: 120r/m, burst: 150}
+    downloads: {rate: 60r/m, burst: 30}
+    web: {rate: 6r/m, burst: 6}
+  gitlab:
+    api: {rate: 6r/m, burst: 6}
+    api_token: {rate: 60r/m, burst: 30}
+    git: {rate: 60r/m, burst: 60}
+    downloads: {rate: 60r/m, burst: 30}
+    web: {rate: 6r/m, burst: 6}
+# Optional API tokens: {forge: a file on the Ansible controller that
+# holds the token}. The proxy sends it on that forge's API only
+# (api.github.com, gitlab.com/api/v4/) and serves what it fetched with
+# it to every worker, so give it no access to private data: a GitHub
+# fine-grained token with public repositories read-only and no
+# permissions (5,000 requests an hour), or a GitLab token with read_api.
+forge_cache_token_files: {}
+forge_cache_valid: 6h
+forge_cache_max_size: 5g
+# Outside janitor_home, which roles/janitor_source clones Janitor into
+# after this role has run.
+forge_cache_dir: "/home/{{ ansible_user }}/forge-cache"
+forge_cache_image: docker.io/library/nginx:1.30
+# The DNS servers nginx looks the forges up with: the DNS guard, or the host's.
+forge_cache_resolvers: "{{ [dns_guard_address] if enable_dns_guard | bool else ansible_facts.dns.nameservers }}"
+# The worker containers resolve the forges' names to this loopback
+# address, and an nftables table sends its port 443 to the proxy on
+# forge_cache_port and its port 80 to forge_cache_http_port.
+forge_cache_address: 127.0.0.44
+forge_cache_port: 9443
+forge_cache_http_port: 9480
+# The names the proxy answers for. Its CA may sign only for their domains.
+forge_cache_names: >-
+  {{ (['api.github.com', 'github.com', 'codeload.github.com', 'raw.githubusercontent.com']
+      if 'github' in forge_cache_forges else [])
+     + (['gitlab.com'] if 'gitlab' in forge_cache_forges else []) }}
+
 # The differ's limits per debdiff or diffoscope; empty keeps the
 # differ's own default. Its memory limit for diffoscope, in MB (1500),
 # which large binaries can exceed.

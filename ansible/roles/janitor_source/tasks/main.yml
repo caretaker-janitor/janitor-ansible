@@ -201,19 +201,31 @@
   register: janitor_source_worker_ca
   when: "'worker' in janitor_services"
 
+- name: Copy the forge cache's CA into the worker image's CA certificates
+  # Made by roles/forge_cache.
+  ansible.builtin.copy:
+    src: "{{ forge_cache_dir }}/ca/ca.crt"
+    remote_src: true
+    dest: "/home/{{ ansible_user }}/janitor-worker-image/ca/janitor-forge-cache.crt"
+    owner: "{{ ansible_user }}"
+    mode: "0644"
+  register: janitor_source_worker_forge_ca
+  when: "'worker' in janitor_services and enable_forge_cache | bool"
+
 - name: Find the worker image's CA certificates
   ansible.builtin.find:
     paths: "/home/{{ ansible_user }}/janitor-worker-image/ca"
   register: janitor_source_worker_ca_found
   when: "'worker' in janitor_services"
 
-- name: Remove the CA certificates no longer in janitor_worker_extra_ca_certificates
+- name: Remove the CA certificates no longer in janitor_worker_extra_ca_certificates, or the forge cache's
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   loop: >-
     {{ janitor_source_worker_ca_found.files | map(attribute='path')
-       | reject('in', janitor_worker_extra_ca_certificates | map('basename') | map('regex_replace', '[.](pem|crt)$', '')
+       | reject('in', (janitor_worker_extra_ca_certificates | map('basename') | map('regex_replace', '[.](pem|crt)$', '') | list
+                       + (['janitor-forge-cache'] if enable_forge_cache | bool else []))
                       | map('regex_replace', '^', '/home/' ~ ansible_user ~ '/janitor-worker-image/ca/')
                       | map('regex_replace', '$', '.crt') | list) | list }}
   register: janitor_source_worker_ca_removed
@@ -242,7 +254,7 @@
        && if grep -q '^        shutil.rmtree(self._rootdir)$' "$f"; then \
             sed -i 's/^        shutil.rmtree(self._rootdir)$/        shutil.rmtree(self._rootdir, ignore_errors=True)/' "$f"; fi
       {% endif %}
-      {% if janitor_worker_extra_ca_certificates | length > 0 %}
+      {% if janitor_worker_extra_ca_certificates | length > 0 or enable_forge_cache | bool %}
       COPY ca/ /usr/local/share/ca-certificates/janitor-extra/
       RUN update-ca-certificates
       {% endif %}
@@ -278,5 +290,5 @@
     - "'worker' in janitor_services"
     - >-
       janitor_source_containerfile.changed or janitor_source_worker_ca is changed
-      or janitor_source_worker_ca_removed is changed
+      or janitor_source_worker_forge_ca is changed or janitor_source_worker_ca_removed is changed
       or 'MISSING' in janitor_source_worker_state.stdout or 'STALE' in janitor_source_worker_state.stdout

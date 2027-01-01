@@ -20,3 +20,5 @@ mta_domains: [mail.example.org]
 monitoring_exporter: postgres
 # Only used with enable_dns_guard (set by roles/dns_guard from the saved resolvers).
 dns_guard_saved_servers: [192.0.2.53]
+# Only used with enable_forge_cache (from the host's facts).
+forge_cache_resolvers: [192.0.2.53, "2001:db8::53"]

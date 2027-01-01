@@ -115,6 +115,48 @@
         domains: "{{ dns_guard_blocked_domains + dns_guard_allowed_domains + [dns_guard_check_name] }}"
       when: enable_dns_guard | bool
 
+    - name: Check the forge cache's forges, lanes, address and token files
+      ansible.builtin.assert:
+        that:
+          - forge_cache_forges | length > 0
+          - forge_cache_forges | difference(['github', 'gitlab']) | length == 0
+          - forge_cache_forges | difference(forge_cache_lanes.keys()) | length == 0
+          - forge_cache_token_files.keys() | difference(forge_cache_forges) | length == 0
+          - forge_cache_address is match('^127[.]') and forge_cache_address != '127.0.0.1'
+        fail_msg: >-
+          forge_cache_forges may name github and gitlab, each with its
+          forge_cache_lanes entry, forge_cache_token_files only those, and
+          forge_cache_address must be a loopback address other than 127.0.0.1.
+        quiet: true
+      when: enable_forge_cache | bool
+
+    - name: Check each forge cache lane's rate and burst
+      ansible.builtin.assert:
+        that:
+          - lanes | selectattr('rate', 'defined') | map(attribute='rate') | select('match', '^[0-9]+r/[sm]$') | list | length == lanes | length
+          - lanes | map(attribute='burst', default='x') | map('string') | select('match', '^[0-9]+$') | list | length == lanes | length
+          - forge_cache_forges | map('extract', forge_cache_lanes) | map('list') | map('sort') | unique | list
+            == [['api', 'api_token', 'downloads', 'git', 'web']]
+        fail_msg: >-
+          Each forge in forge_cache_lanes needs the lanes api, api_token,
+          downloads, git and web, each with a rate such as 60r/m and a burst
+          of 0 or more.
+        quiet: true
+      vars:
+        lanes: "{{ forge_cache_forges | map('extract', forge_cache_lanes) | map('dict2items') | flatten | map(attribute='value') | list }}"
+      when: enable_forge_cache | bool
+
+    - name: Check each forge API token file holds one token
+      ansible.builtin.assert:
+        that:
+          - lookup('ansible.builtin.file', item.value) | trim is match('^[A-Za-z0-9_.-]{8,256}$')
+        fail_msg: "{{ item.value }} must hold one token: 8 to 256 letters, digits, _ . or -."
+        quiet: true
+      loop: "{{ forge_cache_token_files | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+      when: enable_forge_cache | bool
+
     - name: Check auto_upload has a dput host and a signing key
       ansible.builtin.assert:
         that:
@@ -220,6 +262,9 @@
     - base
     # Before anything that looks a name up or starts a container.
     - dns_guard
+    # Only on a host that is also a worker. Before janitor_source, which
+    # builds its CA into the worker image.
+    - forge_cache
     # Clones the source. roles/postgres loads schema/*.sql from it.
     - janitor_source
     - postgres
@@ -253,6 +298,7 @@
   roles:
     - base
     - dns_guard
+    - forge_cache
     - janitor_source
     - janitor_config
     - janitor_quadlet

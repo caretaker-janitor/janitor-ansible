@@ -20,6 +20,12 @@ Volume={{ janitor_breezy_dir }}/worker:/root/.config/breezy:ro
 # The host's CA bundle, which holds the control host's self-signed certificate.
 Volume=/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
 {% endif %}
+{% if enable_forge_cache | bool %}
+# The forges' names lead to the forge cache (roles/forge_cache).
+{% for name in forge_cache_names %}
+AddHost={{ name }}:{{ forge_cache_address }}
+{% endfor %}
+{% endif %}
 # The build images survive a container restart.
 Volume={{ janitor_home }}/data/sbuild:/root/.cache/sbuild:rw
 Volume={{ janitor_home }}/data/ognibuild:/root/.cache/ognibuild:rw

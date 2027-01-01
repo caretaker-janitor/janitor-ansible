@@ -122,6 +122,8 @@ Each is off by default; the variables and their defaults are in
   `janitor_differ_precache_concurrency` and
   `janitor_differ_diffoscope_command`: the differ's limits for each
   debdiff and diffoscope, empty for the differ's own defaults.
+- `enable_forge_cache`: a caching proxy between each worker host's
+  worker and GitHub (and gitlab.com), see below.
 - `enable_dns_guard`: a resolver on every host that answers the domains
   of a blocklist as not existing, see below.
 - `enable_gitea`: Gitea on the control host at `https://<gitea_domain>/`,
@@ -143,6 +145,43 @@ Each is off by default; the variables and their defaults are in
 Debian unstable (by default publish with python3-breezy, whose testing
 version fails every forge lookup), as the worker's own derived image
 does.
+
+## The forge cache
+
+GitHub answers 60 API requests an hour per address without a token,
+and every worker behind one address shares them; many clones at once
+also meet its limits. With `enable_forge_cache: true`, each worker host
+runs nginx between its worker container and GitHub (and gitlab.com with
+`forge_cache_forges: [github, gitlab]`). The worker container resolves
+the forges' names to `forge_cache_address`, a loopback address whose
+ports 443 and 80 an nftables table leads to nginx and whose other ports
+it refuses at once (so git over SSH to a forge fails fast). The proxy's
+TLS certificate comes from a CA the host makes, which may sign only for
+the forges' domains, and which the worker image trusts.
+
+The proxy keeps answers for `forge_cache_valid` (git refs are always
+fetched again) and keeps the requests it sends each forge under the
+rates in `forge_cache_lanes`: the API, the API with a token, git over
+HTTP, downloads (release tarballs, tag and release pages) and the rest.
+Above a lane's rate it serves a stale copy if it has one, or answers
+429. It answers signature probes next to GitHub's tarballs (which
+GitHub always answers 404) and plain HTTP (a 301 to HTTPS) itself.
+
+A token raises GitHub's API limit to 5,000 requests an hour. Keep it in
+a file outside the repository and name the file in
+`forge_cache_token_files`, for example
+`{github: /home/you/secrets/github-forge-cache.token}`, then run the
+playbook again. `group_vars/all.yml` says which token to make. The
+proxy sends it only on the API lane.
+
+The cache logs a line per request. To count those it sent upstream, by
+lane and status, as `ansible_user` on a worker host:
+
+```
+podman logs --since 1h janitor-forge-cache 2>&1 | awk '$1 == "limiter" { print $2, $3 }' | sort | uniq -c
+```
+
+The `rl=` field is the forge's API quota left.
 
 ## The DNS guard
 
@@ -343,9 +382,12 @@ container, with its key), the site and the cupboard, the login through
 Gitea and a review, the change publish pushes into Gitea,
 auto-upload, the dependency server, Prometheus's targets and rules,
 every Grafana dashboard, Alertmanager, Jaeger, Garage, the apt cache
-and the mail filter. With the DNS guard it then runs
+and the mail filter. With the DNS guard or the forge cache it then runs
 `tests/e2e-dns-guard.sh` (the host and its containers ask the guard,
-which blocks and passes the right names).
+which blocks and passes the right names) and `tests/e2e-forge-cache.sh`
+(the worker reaches GitHub and gitlab.com only through the cache, which
+serves a second fetch itself, and a generic run of a codebase hosted on
+GitHub clones through it).
 
 Two test deploys run it, both with every optional part on
 (`tests/deploy-test-vars.yml`), both deploying twice (the second run
