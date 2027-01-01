@@ -27,3 +27,5 @@ janitor_publish_policies:
     main: {mode: build-only}
   push:
     main: {mode: push}
+# Alertmanager takes the alerts of janitor.rules.
+enable_alertmanager: true

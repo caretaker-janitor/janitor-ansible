@@ -146,6 +146,22 @@ janitor_worker_pushgateway_url: >-
 grafana_image: docker.io/grafana/grafana:13.2.4
 grafana_home: "/home/{{ ansible_user }}/grafana"
 grafana_port: 3300
+# Optional, with enable_monitoring: Alertmanager on the control host's
+# listen address, which Prometheus sends the alerts of janitor.rules to.
+# alertmanager_config is its configuration, in Alertmanager's own format:
+# by default every alert goes to a receiver that sends nothing, so they
+# show on Alertmanager's page only. Give it a receiver of your own, such
+# as an email_configs or a webhook_configs one.
+enable_alertmanager: false
+alertmanager_image: docker.io/prom/alertmanager:v0.34.2
+alertmanager_home: "/home/{{ ansible_user }}/alertmanager"
+alertmanager_port: 9093
+alertmanager_config:
+  route:
+    receiver: none
+    group_by: [alertname, job]
+  receivers:
+    - name: none
 
 # Services on a [control] host, in start order. Each has a Dockerfile_<name> image.
 janitor_control_services:

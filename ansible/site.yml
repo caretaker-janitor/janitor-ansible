@@ -147,8 +147,18 @@
         own_jobs: >-
           {{ prometheus_job_names.values() | list
              + ['janitor.auto_upload', 'prometheus', 'grafana', 'caddy', 'node', 'health', 'worker', 'ognibuild_dep',
-                'apt_cacher_ng', 'garage', 'jaeger', 'postgres', 'redis', 'postfix', 'blackbox', 'pushgateway'] }}
+                'apt_cacher_ng', 'garage', 'jaeger', 'alertmanager', 'postgres', 'redis', 'postfix', 'blackbox', 'pushgateway'] }}
       when: enable_monitoring | bool
+
+    - name: Check Alertmanager has a route and receivers
+      ansible.builtin.assert:
+        that:
+          - alertmanager_config is mapping
+          - alertmanager_config.route.receiver | default('') | length > 0
+          - alertmanager_config.receivers | default([]) | length > 0
+        fail_msg: alertmanager_config needs a route with a receiver, and receivers.
+        quiet: true
+      when: enable_monitoring | bool and enable_alertmanager | bool
 
     - name: Check monitoring has a Grafana admin password
       ansible.builtin.assert:

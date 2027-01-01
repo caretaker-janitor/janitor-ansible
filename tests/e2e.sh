@@ -58,12 +58,12 @@ DB=$(sed -n 's/^database_location: "\(.*\)"$/\1/p' "$CONF")
 # 1. Every unit and health route.
 units() {
   local failed
-  failed=$(systemctl --user list-units --state=failed --plain --no-legend 'janitor-*' 'gitea*' 'garage*' 'jaeger*' 'prometheus*' 'grafana*')
+  failed=$(systemctl --user list-units --state=failed --plain --no-legend 'janitor-*' 'gitea*' 'garage*' 'jaeger*' 'prometheus*' 'grafana*' 'alertmanager*')
   [ -z "$failed" ] || { echo "failed units: $failed"; return 1; }
   # Every long-running unit; the timers' oneshot services are covered by the failed check.
   local u
   for u in $(systemctl --user list-unit-files --plain --no-legend '*.service' | awk '{print $1}' \
-             | grep -E '^(janitor-[a-z_]+|gitea|garage|jaeger|prometheus|grafana)[.]service$' \
+             | grep -E '^(janitor-[a-z_]+|gitea|garage|jaeger|prometheus|grafana|alertmanager)[.]service$' \
              | grep -v -E '^janitor-(sbuild-chroot|run-metrics|unit-metrics)[.]service$'); do
     systemctl --user is-active --quiet "$u" || { echo "$u is not active"; return 1; }
   done
@@ -257,6 +257,10 @@ if has_unit prometheus.service; then
   note "Prometheus targets down: $(curl -fsS "http://$L:9090/api/v1/targets?state=active" | jq -r '[.data.activeTargets[] | select(.health != "up") | .labels.job + " " + .lastError] | join("; ")')"
   check "Prometheus: the alert rules are valid" podman exec prometheus promtool check rules /etc/prometheus/janitor.rules /etc/prometheus/playbook.rules
   check "Prometheus: the alert rules are loaded" bash -c "curl -fsS http://$L:9090/api/v1/rules | jq -e '.data.groups | length > 0'"
+  if has_unit alertmanager.service; then
+    check "Alertmanager: ready" http_ok "http://$L:9093/-/ready"
+    check "Prometheus sends its alerts to Alertmanager" bash -c "curl -fsS http://$L:9090/api/v1/alertmanagers | jq -e '.data.activeAlertmanagers | length == 1'"
+  fi
   GPASS=$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' "$HOME/grafana/grafana.env")
   gf() { curl -fsS -u "admin:$GPASS" "http://$L:3300$1"; }
   check "Grafana: both data sources healthy" bash -c "$(declare -f gf); L=$L GPASS='$GPASS'; gf /api/datasources/uid/prometheus/health | jq -e '.status == \"OK\"' && gf /api/datasources/uid/postgres/health | jq -e '.status == \"OK\"'"

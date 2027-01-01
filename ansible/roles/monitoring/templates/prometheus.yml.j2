@@ -4,6 +4,12 @@ global:
 rule_files:
   - /etc/prometheus/janitor.rules
   - /etc/prometheus/playbook.rules
+{% if enable_alertmanager | bool %}
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["{{ janitor_listen_address }}:{{ alertmanager_port }}"]
+{% endif %}
 {# Each host's address for the node exporter: the listen address here,
    janitor_worker_address on a worker-only host (roles/host_metrics). #}
 {% set node_hosts = [] %}
@@ -91,6 +97,11 @@ scrape_configs:
       - target_label: __address__
         replacement: "{{ janitor_listen_address }}:{{ blackbox_exporter_port }}"
 {% endfor %}
+{% endif %}
+{% if enable_alertmanager | bool %}
+  - job_name: alertmanager
+    static_configs:
+      - targets: ["{{ janitor_listen_address }}:{{ alertmanager_port }}"]
 {% endif %}
 {% if enable_garage | bool %}
   - job_name: garage

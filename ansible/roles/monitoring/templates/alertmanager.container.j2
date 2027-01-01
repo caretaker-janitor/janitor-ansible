@@ -1,0 +1,28 @@
+# Managed by Ansible (roles/monitoring).
+[Unit]
+Description=Alertmanager, taking Prometheus's alerts
+Before=prometheus.service
+
+[Container]
+Image={{ alertmanager_image }}
+# Output to the journal, whatever podman's default is on this host.
+LogDriver=journald
+ContainerName=alertmanager
+Network=host
+# No cluster: one Alertmanager, on the listen address only.
+Exec=--config.file=/etc/alertmanager/alertmanager.yml --storage.path=/alertmanager --web.listen-address={{ janitor_listen_address }}:{{ alertmanager_port }} --cluster.listen-address=
+Volume={{ alertmanager_home }}/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+Volume={{ alertmanager_home }}/data:/alertmanager:rw
+# Root in the rootless container is the deploy user, who owns the data directory.
+User=0
+Group=0
+ReadOnly=true
+DropCapability=all
+NoNewPrivileges=true
+
+[Service]
+Restart=on-failure
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

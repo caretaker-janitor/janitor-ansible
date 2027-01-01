@@ -32,6 +32,12 @@ monitoring_exporters: >-
      + (['postfix'] if enable_postfix_exporter | bool and enable_mta | bool else [])
      + (['blackbox'] if enable_blackbox_exporter | bool else [])
      + (['pushgateway'] if enable_pushgateway | bool else []) }}
+# The containers of the monitoring, in start order.
+monitoring_units: "{{ (['alertmanager'] if enable_alertmanager | bool else []) + ['prometheus', 'grafana'] }}"
+monitoring_images:
+  alertmanager: "{{ alertmanager_image }}"
+  prometheus: "{{ prometheus_image }}"
+  grafana: "{{ grafana_image }}"
 # The Janitor services with a dashboard of their own (files/dashboards/).
 monitoring_service_dashboards:
   runner: runner

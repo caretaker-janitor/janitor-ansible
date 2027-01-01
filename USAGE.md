@@ -130,7 +130,7 @@ Each is off by default; the variables and their defaults are in
   builds in it.
 - `enable_mail_filter` and `enable_mta`: janitor-mail-filter, and a
   Postfix that delivers only locally and pipes the bot's mail into it.
-- `enable_monitoring`: see below.
+- `enable_monitoring`: see below, with `enable_alertmanager`.
 
 `janitor_derived_images` derives a service's image with packages from
 Debian unstable (by default publish with python3-breezy, whose testing
@@ -173,7 +173,7 @@ Grafana. Prometheus also scrapes itself, Grafana, Caddy's request
 metrics, the node exporter on every host (with each host's unit states,
 below), Debian's PostgreSQL, Redis and blackbox exporters (the last
 checks every health page, the workers' too), the Postfix exporter with
-`enable_mta`, Garage and Jaeger when they run, a
+`enable_mta`, Garage, Jaeger and Alertmanager when they run, a
 Pushgateway the worker pushes to after each run with
 `enable_pushgateway`, and `prometheus_extra_scrape_configs`. Each
 exporter can be turned off. Prometheus and Grafana listen on loopback
@@ -229,9 +229,22 @@ checks and unreachable metrics, failed, inactive or restarting units,
 old service states, crashed worker runs, a stuck chroot rebuild, the
 mail filter, full or filling disks, out-of-memory kills, failing result
 pushes, runs that ended early, held queue items, PostgreSQL, Redis and
-Postfix, and a stuck runner. No Alertmanager is set up: firing alerts
-show on Prometheus's `/alerts` page (`http://localhost:9090/alerts`
-through the tunnel).
+Postfix, and a stuck runner. Firing alerts show on Prometheus's
+`/alerts` page (`http://localhost:9090/alerts` through the tunnel).
+With `enable_alertmanager: true`, Alertmanager on the control host's
+loopback (port 9093) takes them, and `alertmanager_config`, in
+Alertmanager's own format, says where they go: by default nowhere, so
+they show on its page only. For example, by mail through a relay:
+
+```
+enable_alertmanager: true
+alertmanager_config:
+  route: {receiver: mail, group_by: [alertname, job]}
+  receivers:
+    - name: mail
+      email_configs:
+        - {to: you@example.com, from: janitor@example.com, smarthost: "smtp.example.com:587"}
+```
 
 ## Upgrading
 
@@ -295,8 +308,8 @@ control run, the apt archive (`apt-get update` against it in a fresh
 container, with its key), the site and the cupboard, the login through
 Gitea and a review, the change publish pushes into Gitea,
 auto-upload, the dependency server, Prometheus's targets and rules,
-every Grafana dashboard, Jaeger, Garage, the apt cache and the mail
-filter.
+every Grafana dashboard, Alertmanager, Jaeger, Garage, the apt cache
+and the mail filter.
 
 Two test deploys run it, both with every optional part on
 (`tests/deploy-test-vars.yml`), both deploying twice (the second run

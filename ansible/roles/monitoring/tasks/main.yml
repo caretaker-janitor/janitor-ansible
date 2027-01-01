@@ -12,6 +12,67 @@
     - "{{ grafana_home }}/provisioning/dashboards"
     - "{{ grafana_home }}/dashboards"
 
+- name: Set up Alertmanager
+  when: enable_alertmanager | bool
+  block:
+    - name: Create Alertmanager's directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: "{{ ansible_user }}"
+        mode: "0750"
+      loop:
+        - "{{ alertmanager_home }}"
+        - "{{ alertmanager_home }}/data"
+
+    - name: Pull Alertmanager's image, for the check of its configuration
+      become: true
+      become_user: "{{ ansible_user }}"
+      ansible.builtin.shell: >-
+        podman image exists {{ alertmanager_image }} || { podman pull --quiet {{ alertmanager_image }} > /dev/null && echo PULLED; }
+      register: monitoring_alertmanager_pull
+      changed_when: "'PULLED' in monitoring_alertmanager_pull.stdout"
+      until: monitoring_alertmanager_pull.rc == 0
+      retries: 3
+      delay: 10
+
+    - name: Deploy Alertmanager's configuration, alertmanager_config
+      become: true
+      become_user: "{{ ansible_user }}"
+      ansible.builtin.template:
+        src: alertmanager.yml.j2
+        dest: "{{ alertmanager_home }}/alertmanager.yml"
+        mode: "0640"
+        validate: >-
+          podman run --rm --network none --user 0 --entrypoint amtool -v %s:/tmp/alertmanager.yml:ro
+          {{ alertmanager_image }} check-config /tmp/alertmanager.yml
+      notify: Restart alertmanager
+
+- name: Remove Alertmanager
+  when: not enable_alertmanager | bool
+  block:
+    - name: Check for Alertmanager's unit
+      ansible.builtin.stat:
+        path: "/home/{{ ansible_user }}/.config/containers/systemd/alertmanager.container"
+      register: monitoring_alertmanager_unit
+
+    - name: Stop Alertmanager
+      become: true
+      become_user: "{{ ansible_user }}"
+      environment:
+        XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.getent_passwd[ansible_user][1] }}"
+      ansible.builtin.systemd:
+        name: alertmanager.service
+        scope: user
+        state: stopped
+      when: monitoring_alertmanager_unit.stat.exists
+
+    - name: Remove Alertmanager's unit
+      ansible.builtin.file:
+        path: "/home/{{ ansible_user }}/.config/containers/systemd/alertmanager.container"
+        state: absent
+      when: monitoring_alertmanager_unit.stat.exists
+
 - name: Install and start the exporters and the Pushgateway that are turned on
   ansible.builtin.import_tasks: exporters.yml
 
@@ -157,16 +218,16 @@
        | reject('in', ['overview.json'] + monitoring_dashboards | map('regex_replace', '$', '.json') | list)
        | map('regex_replace', '^', grafana_home ~ '/dashboards/') | list }}
 
-- name: Deploy the Prometheus and Grafana quadlet units
+- name: Deploy the quadlet units of Prometheus, Grafana and Alertmanager
   ansible.builtin.template:
     src: "{{ item }}.container.j2"
     dest: "/home/{{ ansible_user }}/.config/containers/systemd/{{ item }}.container"
     owner: "{{ ansible_user }}"
     mode: "0644"
-  loop: [prometheus, grafana]
+  loop: "{{ monitoring_units }}"
   notify: "Restart {{ item }}"
 
-- name: Pull the Prometheus and Grafana images before their units start
+- name: Pull the images of Prometheus, Grafana and Alertmanager before their units start
   # Before the handlers start them: a slow first pull would otherwise run
   # into the unit's start timeout.
   become: true
@@ -178,12 +239,12 @@
   until: monitoring_image_pull.rc == 0
   retries: 3
   delay: 10
-  loop: ["{{ prometheus_image }}", "{{ grafana_image }}"]
+  loop: "{{ monitoring_units | map('extract', monitoring_images) | list }}"
 
 - name: Flush handlers
   ansible.builtin.meta: flush_handlers
 
-- name: Start Prometheus and Grafana
+- name: Start Prometheus, Grafana and Alertmanager
   become: true
   become_user: "{{ ansible_user }}"
   environment:
@@ -193,9 +254,9 @@
     scope: user
     daemon_reload: true
     state: started
-  loop: [prometheus, grafana]
+  loop: "{{ monitoring_units }}"
 
-- name: Wait for Prometheus and Grafana
+- name: Wait for Prometheus, Grafana and Alertmanager
   ansible.builtin.uri:
     url: "{{ item }}"
   register: monitoring_health
@@ -203,6 +264,7 @@
   # Grafana's first start sets up its database.
   retries: 60
   delay: 3
-  loop:
-    - "http://{{ janitor_listen_address }}:{{ prometheus_port }}/-/ready"
-    - "http://{{ janitor_listen_address }}:{{ grafana_port }}/api/health"
+  loop: >-
+    {{ ['http://%s:%s/-/ready' % (janitor_listen_address, prometheus_port),
+        'http://%s:%s/api/health' % (janitor_listen_address, grafana_port)]
+       + (['http://%s:%s/-/ready' % (janitor_listen_address, alertmanager_port)] if enable_alertmanager | bool else []) }}
